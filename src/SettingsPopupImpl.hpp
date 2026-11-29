@@ -13,7 +13,7 @@
 namespace tg::ui {
 
 // Page order.
-enum Tab { TabRuns, TabLevels, TabStats, TabTelegram, TabMessages, TabExtra, kTabCount };
+enum Tab { TabRuns, TabLevels, TabStats, TabTelegram, TabMessages, TabExtra, TabThemes, kTabCount };
 
 class SettingsPopup : public PopupKit {
     tg::LevelRef m_levelRef;
@@ -41,6 +41,14 @@ class SettingsPopup : public PopupKit {
     bool m_confirming = false;
     int m_activeTab = 0;
 
+    // ---------- Themes tab ----------
+    std::vector<Choice> m_themeChoices;
+    CCNode* m_customPanel = nullptr;
+    CCLayerColor* m_customSwatches[3] = { nullptr, nullptr, nullptr };
+    NineSlice* m_previewCard = nullptr;
+    ButtonSprite* m_previewButton = nullptr;
+    CCLabelBMFont* m_previewLabel = nullptr;
+
     // ---------- state (SettingsPopup.cpp) ----------
     bool dirty() const;
     void changed() override;
@@ -62,6 +70,9 @@ class SettingsPopup : public PopupKit {
     void buildStats(Page& page);
     void buildStreaks(Page& page);
     void buildExtra(Page& page);
+    void buildThemes(Page& page);
+    CCLayerColor* colorRow(Page& page, std::string const& title, ccColor3B& value);
+    void updateCustomPreview();
 
 public:
     void onTab(CCObject* sender);
@@ -71,6 +82,7 @@ public:
     void onStreakMode(CCObject* sender);
     void onAttemptSource(CCObject* sender);
     void onAttempts(CCObject*);
+    void onThemePreset(CCObject* sender);
     void onCheckUpdates(CCObject*);
     void onApply(CCObject*);
     void onClose(CCObject* sender) override;

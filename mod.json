@@ -188,6 +188,50 @@
       "default": 45,
       "min": 5,
       "max": 120
+    },
+    "look-title": {
+      "type": "title",
+      "name": "Look",
+      "description": "Pick the theme from the Themes tab in the Telegram button's menu; this page only stores the result."
+    },
+    "theme-preset": {
+      "type": "string",
+      "name": "Theme",
+      "default": "Classic",
+      "one-of": [
+        "Classic",
+        "Ocean",
+        "Dark",
+        "Telegram",
+        "Custom"
+      ]
+    },
+    "theme-button-color": {
+      "type": "rgb",
+      "name": "Custom: button color",
+      "default": [
+        140,
+        140,
+        150
+      ]
+    },
+    "theme-background-color": {
+      "type": "rgb",
+      "name": "Custom: background color",
+      "default": [
+        50,
+        50,
+        58
+      ]
+    },
+    "theme-text-color": {
+      "type": "rgb",
+      "name": "Custom: text color",
+      "default": [
+        235,
+        235,
+        235
+      ]
     }
   }
 }

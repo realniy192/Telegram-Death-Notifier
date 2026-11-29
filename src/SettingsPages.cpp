@@ -358,4 +358,112 @@ void SettingsPopup::buildExtra(Page& page) {
     note(page, "Install downloads the new .geode file, then asks you to restart.", 16.f);
 }
 
+// ---------- Themes ----------
+
+CCLayerColor* SettingsPopup::colorRow(Page& page, std::string const& title, ccColor3B& value) {
+    float y = nextRow(page, 36.f);
+    card(m_customPanel, y, 32.f);
+    label(m_customPanel, title, 12.f, y, .32f);
+
+    auto swatch = CCLayerColor::create({value.r, value.g, value.b, 255}, 22.f, 18.f);
+    swatch->setAnchorPoint({0.f, 0.f});
+    swatch->setPosition({m_width * .46f, y - 9.f});
+    m_customPanel->addChild(swatch);
+
+    float inputW = 34.f;
+    float gap = 8.f;
+    float startX = m_width - 16.f - inputW * 3.f - gap * 2.f;
+    char const* labels[] = { "R", "G", "B" };
+    GLubyte* bytes[] = { &value.r, &value.g, &value.b };
+    for (int i = 0; i < 3; ++i) {
+        auto input = PageInput::create(inputW / .6f, labels[i]);
+        input->setCommonFilter(CommonFilter::Uint);
+        input->setScale(.6f);
+        input->setString(std::to_string(*bytes[i]));
+        input->setPosition({ startX + i * (inputW + gap), y });
+        input->setCallback([this, target = bytes[i], swatch, colorPtr = &value](std::string const& text) {
+            auto parsed = numFromString<int>(text);
+            if (parsed) *target = (GLubyte)std::clamp(parsed.unwrap(), 0, 255);
+            swatch->setColor(*colorPtr);
+            updateCustomPreview();
+            changed();
+        });
+        m_customPanel->addChild(input);
+        m_inputs.push_back(input);
+    }
+    return swatch;
+}
+
+void SettingsPopup::updateCustomPreview() {
+    if (!m_previewCard) return;
+    auto const& t = m_global.theme;
+    m_previewCard->setColor(t.backgroundColor);
+    if (m_previewButton) m_previewButton->setColor(t.buttonColor);
+    if (m_previewLabel) m_previewLabel->setColor(t.textColor);
+}
+
+void SettingsPopup::buildThemes(Page& page) {
+    section(page, "Theme", "Applies the next time a popup opens");
+    auto menu = pageMenu(page);
+    float gap = 8.f;
+
+    // Row 1: Classic / Ocean / Dark.
+    float width3 = std::min(100.f, (m_width - 8.f - gap * 2.f) / 3.f);
+    float row1Y = nextRow(page, 30.f);
+    float row1Left = m_width / 2.f - 1.5f * width3 - gap;
+    for (int i = 0; i < 3; ++i) {
+        auto choice = choiceButton(menu, kThemePresets[i],
+            { row1Left + width3 / 2.f + i * (width3 + gap), row1Y }, width3, 24.f,
+            menu_selector(SettingsPopup::onThemePreset));
+        choice.button->setTag(i);
+        m_themeChoices.push_back(choice);
+    }
+
+    // Row 2: Telegram / Custom.
+    float width2 = std::min(130.f, (m_width - 8.f - gap) / 2.f);
+    float row2Y = nextRow(page, 32.f);
+    for (int i = 3; i < kThemePresetCount; ++i) {
+        auto choice = choiceButton(menu, kThemePresets[i],
+            { m_width / 2.f + (i - 3.5f) * (width2 + gap), row2Y }, width2, 24.f,
+            menu_selector(SettingsPopup::onThemePreset));
+        choice.button->setTag(i);
+        m_themeChoices.push_back(choice);
+    }
+    note(page, "*Classic / Ocean / Dark / Telegram* are ready-made looks. *Custom* unlocks the picker below.", 16.f);
+    spacer(page, 4.f);
+
+    // Custom panel: always laid out (so the page height stays constant),
+    // hidden unless Custom is the selected preset.
+    m_customPanel = CCNode::create();
+    page.content->addChild(m_customPanel);
+    m_customSwatches[0] = colorRow(page, "Button color", m_global.theme.buttonColor);
+    m_customSwatches[1] = colorRow(page, "Background color", m_global.theme.backgroundColor);
+    m_customSwatches[2] = colorRow(page, "Text color", m_global.theme.textColor);
+    note(page, "0-255 per channel. The preview below updates as you type.", 16.f);
+    spacer(page, 4.f);
+
+    float previewY = nextRow(page, 42.f);
+    m_previewCard = NineSlice::create("GJ_square04.png");
+    m_previewCard->setContentSize({ (m_width - 16.f) * 2.f, 76.f });
+    m_previewCard->setScale(.5f);
+    m_previewCard->setAnchorPoint({ 0.f, .5f });
+    m_previewCard->setPosition({ 8.f, previewY });
+    m_customPanel->addChild(m_previewCard);
+    m_previewButton = buttonSprite("Sample", 76.f, 24.f, "bigFont.fnt", "GJ_button_04.png", .65f);
+    m_previewButton->setPosition({ 56.f, previewY });
+    m_customPanel->addChild(m_previewButton);
+    m_previewLabel = CCLabelBMFont::create("Sample text [42%]", "chatFont.fnt");
+    m_previewLabel->setScale(.52f);
+    m_previewLabel->setAnchorPoint({ 0.f, .5f });
+    m_previewLabel->setPosition({ 104.f, previewY });
+    m_customPanel->addChild(m_previewLabel);
+    updateCustomPreview();
+
+    int selected = 0;
+    for (int i = 0; i < kThemePresetCount; ++i) if (kThemePresets[i] == m_global.theme.preset) selected = i;
+    for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == selected);
+    m_customPanel->setVisible(m_global.theme.preset == "Custom");
+}
+
+
 }

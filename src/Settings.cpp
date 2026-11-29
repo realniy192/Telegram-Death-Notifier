@@ -123,6 +123,10 @@ tg::GlobalCfg tg::loadGlobalCfg() {
     cfg.streakMode = streakModeIndex(mod->getSettingValue<std::string>("streak-mode"));
     cfg.streakSameMessage = mod->getSettingValue<std::string>("msg-streak-same");
     cfg.streakMixedMessage = mod->getSettingValue<std::string>("msg-streak-mixed");
+    cfg.theme.preset = mod->getSettingValue<std::string>("theme-preset");
+    cfg.theme.buttonColor = mod->getSettingValue<ccColor3B>("theme-button-color");
+    cfg.theme.backgroundColor = mod->getSettingValue<ccColor3B>("theme-background-color");
+    cfg.theme.textColor = mod->getSettingValue<ccColor3B>("theme-text-color");
     return cfg;
 }
 
@@ -150,6 +154,10 @@ void tg::saveGlobalCfg(GlobalCfg const& cfg) {
     mod->setSettingValue<std::string>("streak-mode", kStreakModes[std::clamp(cfg.streakMode, 0, 2)]);
     mod->setSettingValue<std::string>("msg-streak-same", cfg.streakSameMessage);
     mod->setSettingValue<std::string>("msg-streak-mixed", cfg.streakMixedMessage);
+    mod->setSettingValue<std::string>("theme-preset", cfg.theme.preset);
+    mod->setSettingValue<ccColor3B>("theme-button-color", cfg.theme.buttonColor);
+    mod->setSettingValue<ccColor3B>("theme-background-color", cfg.theme.backgroundColor);
+    mod->setSettingValue<ccColor3B>("theme-text-color", cfg.theme.textColor);
 }
 
 int tg::currentDecimalPlaces() {

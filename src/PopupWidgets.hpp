@@ -7,31 +7,16 @@
 #include <Geode/ui/ScrollLayer.hpp>
 #include <Geode/ui/TextInput.hpp>
 
+#include "Theme.hpp"
+
 #include <functional>
 
 namespace tg::ui {
 
 using namespace geode::prelude;
 
-// Vanilla GD button look: green + gold text when idle, cyan + white text when selected.
-constexpr char kIdleTexture[] = "GJ_button_01.png";
-constexpr char kActiveTexture[] = "GJ_button_02.png";
-constexpr char kDangerTexture[] = "GJ_button_06.png";
-constexpr char kNeutralTexture[] = "GJ_button_04.png";
-constexpr char kIdleFont[] = "goldFont.fnt";
-constexpr char kActiveFont[] = "bigFont.fnt";
 // Native ButtonSprite height; smaller buttons are scaled down instead of squashed.
 constexpr float kButtonHeight = 30.f;
-
-// Warm palette that matches the brown GD popup instead of cold blue-gray.
-constexpr ccColor3B kHintColor = {245, 230, 205};   // main explanation text (cream)
-constexpr ccColor3B kMutedColor = {200, 168, 130};  // secondary notes (warm tan)
-constexpr ccColor3B kBrightColor = {255, 255, 255}; // *keyword* in rich text
-constexpr ccColor3B kAccentColor = {255, 214, 70};  // [value] in rich text (yellow)
-constexpr ccColor3B kPreviewColor = {230, 210, 175};
-constexpr ccColor3B kOkColor = {120, 230, 140};
-constexpr ccColor3B kWarnColor = {255, 205, 90};
-constexpr ccColor3B kErrorColor = {255, 110, 110};
 
 inline ScrollLayer* parentScroll(CCNode* node) {
     for (auto parent = node->getParent(); parent; parent = parent->getParent()) {
@@ -101,7 +86,7 @@ private:
     }
 
     void addButton(CCMenu* menu, char const* text, char const* texture, float x, SEL_MenuHandler callback) {
-        auto sprite = ButtonSprite::create(text, 70, true, kIdleFont, texture, kButtonHeight, .7f);
+        auto sprite = ButtonSprite::create(text, 70, true, theme().idleFont, texture, kButtonHeight, .7f);
         sprite->setScale(.8f);
         auto item = CCMenuItemSpriteExtra::create(sprite, this, callback);
         item->setPosition({x, 30.f});
@@ -110,19 +95,21 @@ private:
 
     bool init(std::function<void(Choice)> callback) {
         constexpr float width = 290.f, height = 140.f;
-        if (!Popup::init(width, height)) return false;
+        if (!Popup::init(width, height, theme().popupTexture)) return false;
+        m_bgSprite->setColor(theme().popupTint);
         m_callback = std::move(callback);
-        setTitle("Unsaved changes", "goldFont.fnt", .7f, 22.f);
+        setTitle("Unsaved changes", theme().titleFont, .7f, 22.f);
         auto text = CCLabelBMFont::create("Save your changes before closing?", "chatFont.fnt");
         text->setScale(.8f);
+        text->setColor(theme().hint);
         text->setPosition({width / 2, 78.f});
         m_mainLayer->addChild(text);
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
         m_mainLayer->addChild(menu);
-        addButton(menu, "Cancel", kNeutralTexture, width / 2 - 92.f, menu_selector(ConfirmClosePopup::onCancel));
-        addButton(menu, "Discard", kDangerTexture, width / 2, menu_selector(ConfirmClosePopup::onDiscard));
-        addButton(menu, "Save", kIdleTexture, width / 2 + 92.f, menu_selector(ConfirmClosePopup::onSave));
+        addButton(menu, "Cancel", theme().neutralTexture, width / 2 - 92.f, menu_selector(ConfirmClosePopup::onCancel));
+        addButton(menu, "Discard", theme().dangerTexture, width / 2, menu_selector(ConfirmClosePopup::onDiscard));
+        addButton(menu, "Save", theme().idleTexture, width / 2 + 92.f, menu_selector(ConfirmClosePopup::onSave));
         return true;
     }
 

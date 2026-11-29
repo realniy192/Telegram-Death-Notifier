@@ -12,7 +12,7 @@ using namespace geode::prelude;
 namespace tg::ui {
 
 namespace {
-constexpr char const* kTabTitles[kTabCount] = {"Runs", "Levels", "Stats", "Telegram", "Messages", "Extra"};
+constexpr char const* kTabTitles[kTabCount] = {"Runs", "Levels", "Stats", "Telegram", "Messages", "Extra", "Themes"};
 }
 
 // ---------- state ----------
@@ -96,7 +96,9 @@ bool SettingsPopup::init(PlayLayer* layer) {
     // popup, so leave enough margin for it to stay fully on screen.
     float width = std::min(440.f, screen.width - 64.f);
     float height = std::min(290.f, screen.height - 44.f);
-    if (!Popup::init(width, height)) return false;
+    refreshTheme();
+    if (!Popup::init(width, height, theme().popupTexture)) return false;
+    m_bgSprite->setColor(theme().popupTint);
     if (m_closeBtn) m_closeBtn->setPosition(m_closeBtn->getPosition() + CCPoint{4.f, -4.f});
     m_width = width - 24.f;
     m_levelRef = tg::LevelRef::from(layer->m_level);
@@ -114,7 +116,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     m_originalGlobal = m_global;
     m_originalLevel = m_level;
 
-    setTitle("Telegram Death Notifier", "goldFont.fnt", .7f, 22.f);
+    setTitle("Telegram Death Notifier", theme().titleFont, .7f, 22.f);
     m_title->limitLabelWidth(width - 90.f, .7f, .3f);
 
     // Footer: save state on the left, Apply on the right.
@@ -160,6 +162,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     heights[TabTelegram] = 270.f;
     heights[TabMessages] = 860.f;
     heights[TabExtra] = 640.f;
+    heights[TabThemes] = 310.f; // tune against the real popup once built
     for (int i = 0; i < kTabCount; ++i) {
         auto scroll = ScrollLayer::create({m_width, scrollHeight});
         scroll->setPosition({12.f, panelBottom + inset});
@@ -178,6 +181,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     buildTelegram(m_pages[TabTelegram]);
     buildMessages(m_pages[TabMessages]);
     buildExtra(m_pages[TabExtra]);
+    buildThemes(m_pages[TabThemes]);
     for (int i = 0; i < kTabCount; ++i) {
         if (i == TabRuns) continue; // laid out by layoutRuns()
         auto& page = m_pages[i];
@@ -230,6 +234,14 @@ void SettingsPopup::onAttemptSource(CCObject* sender) {
 void SettingsPopup::onAttempts(CCObject*) {
     defocus();
     if (m_playLayer && m_playLayer->m_level) tg::openAttempts(m_playLayer->m_level);
+}
+
+void SettingsPopup::onThemePreset(CCObject* sender) {
+    int index = std::clamp(sender->getTag(), 0, kThemePresetCount - 1);
+    m_global.theme.preset = kThemePresets[index];
+    for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
+    if (m_customPanel) m_customPanel->setVisible(m_global.theme.preset == "Custom");
+    changed();
 }
 
 void SettingsPopup::onCheckUpdates(CCObject*) {

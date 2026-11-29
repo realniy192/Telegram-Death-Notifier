@@ -56,7 +56,7 @@ protected:
     }
 
     CCLabelBMFont* hint(CCNode* parent, std::string const& text, float x, float y,
-                        float scale = .25f, ccColor3B color = kHintColor) {
+                        float scale = .25f, ccColor3B color = theme().hint) {
         auto node = label(parent, text, x, y, scale, true, "chatFont.fnt");
         node->setColor(color);
         return node;
@@ -69,8 +69,8 @@ protected:
         // Built at 2x and scaled down so the corner radius stays small on short rows.
         bg->setContentSize({ width * 2.f, height * 2.f });
         bg->setScale(.5f);
-        bg->setColor({0, 0, 0});
-        bg->setOpacity(70);
+        bg->setColor(theme().cardColor);
+        bg->setOpacity(theme().cardOpacity);
         bg->setAnchorPoint({0.f, .5f});
         bg->setPosition({x, y});
         parent->addChild(bg, -1);
@@ -91,11 +91,11 @@ protected:
 
     CCMenuItemSpriteExtra* button(CCNode* parent, std::string const& text, CCPoint pos,
                                   SEL_MenuHandler callback, float width, float height,
-                                  char const* texture = kIdleTexture) {
+                                  char const* texture = theme().idleTexture) {
         auto menu = PageMenu::create();
         menu->setPosition({0, 0});
         parent->addChild(menu);
-        auto sprite = buttonSprite(text, width, height, kIdleFont, texture, .7f);
+        auto sprite = buttonSprite(text, width, height, theme().idleFont, texture, .7f);
         auto item = CCMenuItemSpriteExtra::create(sprite, this, callback);
         item->setPosition(pos);
         menu->addChild(item);
@@ -106,8 +106,8 @@ protected:
     Choice makeChoice(CCMenu* menu, std::string const& idleText, std::string const& activeText,
                       char const* idleTexture, CCPoint pos, float width, float height,
                       SEL_MenuHandler callback) {
-        auto idle = buttonSprite(idleText, width, height, kIdleFont, idleTexture, .65f);
-        auto active = buttonSprite(activeText, width, height, kActiveFont, kActiveTexture, .55f);
+        auto idle = buttonSprite(idleText, width, height, theme().idleFont, idleTexture, .65f);
+        auto active = buttonSprite(activeText, width, height, theme().activeFont, theme().activeTexture, .55f);
         auto idleSize = idle->getScaledContentSize();
         auto activeSize = active->getScaledContentSize();
         CCSize size{std::max(idleSize.width, activeSize.width), std::max(idleSize.height, activeSize.height)};
@@ -126,7 +126,7 @@ protected:
 
     Choice choiceButton(CCMenu* menu, std::string const& text, CCPoint pos, float width,
                         float height, SEL_MenuHandler callback) {
-        return makeChoice(menu, text, text, kIdleTexture, pos, width, height, callback);
+        return makeChoice(menu, text, text, theme().idleTexture, pos, width, height, callback);
     }
 
     void setSelected(Choice const& choice, bool selected) {
@@ -137,7 +137,7 @@ protected:
     // One line of mixed-color text.
     // Markup: [text] = yellow value, *text* = white keyword, >> = drawn arrow.
     CCNode* richLine(CCNode* parent, std::string const& markup, float x, float y,
-                     float scale = .52f, ccColor3B base = kHintColor) {
+                     float scale = .52f, ccColor3B base = theme().hint) {
         auto line = CCNode::create();
         std::vector<CCNode*> parts;
         float cursor = 0.f, height = 0.f;
@@ -156,7 +156,7 @@ protected:
         auto addArrow = [&] {
             // chatFont has no arrow glyph, so the arrow is drawn.
             float gap = 5.f * scale, length = 18.f * scale, head = 6.f * scale;
-            auto color = ccc4FFromccc3B(kAccentColor);
+            auto color = ccc4FFromccc3B(theme().accent);
             auto arrow = CCDrawNode::create();
             arrow->drawSegment({0.f, 0.f}, {length - head * .5f, 0.f}, .9f * scale, color);
             CCPoint tip[] = {{length, 0.f}, {length - head, head * .7f}, {length - head, -head * .7f}};
@@ -169,7 +169,7 @@ protected:
         std::string buffer;
         bool value = false, keyword = false;
         auto flush = [&] {
-            addText(buffer, value ? kAccentColor : keyword ? kBrightColor : base);
+            addText(buffer, value ? theme().accent : keyword ? theme().bright : base);
             buffer.clear();
         };
         for (size_t i = 0; i < markup.size(); ++i) {
@@ -193,13 +193,13 @@ protected:
     // Soft card with a yellow accent bar: groups explanation lines so the
     // page reads as one block instead of loose floating text.
     float infoBox(CCNode* parent, float top, std::vector<std::string> const& lines,
-                  bool accent = true, ccColor3B base = kHintColor, float scale = .52f,
+                  bool accent = true, ccColor3B base = theme().hint, float scale = .52f,
                   float lineHeight = 16.f) {
         float height = lines.size() * lineHeight + 10.f;
         card(parent, top - height / 2, height);
         float textX = 12.f;
         if (accent) {
-            auto bar = CCLayerColor::create({255, 200, 60, 210}, 2.f, height - 10.f);
+            auto bar = CCLayerColor::create(theme().bar, 2.f, height - 10.f);
             bar->setPosition({9.f, top - height + 5.f});
             parent->addChild(bar);
             textX = 17.f;
@@ -211,7 +211,7 @@ protected:
     }
 
     void infoBox(Page& page, std::vector<std::string> const& lines, bool accent = true,
-                 ccColor3B base = kHintColor, float scale = .52f) {
+                 ccColor3B base = theme().hint, float scale = .52f) {
         float height = infoBox(page.content, page.cursor - 2.f, lines, accent, base, scale);
         page.cursor -= height + 6.f;
     }
@@ -220,14 +220,14 @@ protected:
     float chip(CCNode* parent, std::string const& text, float x, float y, float scale = .46f) {
         auto label = CCLabelBMFont::create(text.c_str(), "chatFont.fnt");
         label->setScale(scale);
-        label->setColor(kAccentColor);
+        label->setColor(theme().accent);
         float width = label->getScaledContentWidth() + 10.f;
         float height = 15.f;
         auto bg = NineSlice::create("square02b_001.png");
         bg->setContentSize({width * 2.f, height * 2.f});
         bg->setScale(.5f);
-        bg->setColor({255, 190, 50});
-        bg->setOpacity(50);
+        bg->setColor(theme().chip);
+        bg->setOpacity(theme().chipOpacity);
         bg->setAnchorPoint({0.f, .5f});
         bg->setPosition({x, y});
         parent->addChild(bg);
@@ -244,13 +244,13 @@ protected:
 
     // Small muted line under a control.
     void note(Page& page, std::string const& markup, float height = 18.f) {
-        richLine(page.content, markup, 12.f, nextRow(page, height), .48f, kMutedColor);
+        richLine(page.content, markup, 12.f, nextRow(page, height), .48f, theme().muted);
     }
 
     // Gold section title with an optional muted caption on the right.
     void section(Page& page, std::string const& title, std::string const& caption = "") {
         float y = nextRow(page, 26.f);
-        auto titleLabel = CCLabelBMFont::create(title.c_str(), "goldFont.fnt");
+        auto titleLabel = CCLabelBMFont::create(title.c_str(), theme().titleFont);
         titleLabel->setAnchorPoint({0.f, .5f});
         titleLabel->setPosition({8.f, y});
         titleLabel->limitLabelWidth(caption.empty() ? m_width - 16.f : m_width * .62f, .5f, .25f);
@@ -260,7 +260,7 @@ protected:
             captionLabel->setAnchorPoint({1.f, .5f});
             captionLabel->setPosition({m_width - 8.f, y});
             captionLabel->limitLabelWidth(m_width * .33f, .55f, .35f);
-            captionLabel->setColor(kMutedColor);
+            captionLabel->setColor(theme().muted);
             page.content->addChild(captionLabel);
         }
     }

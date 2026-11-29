@@ -1,5 +1,6 @@
 #include "AttemptsPopup.hpp"
 #include "Attempts.hpp"
+#include "Theme.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Notification.hpp>
@@ -11,9 +12,6 @@
 using namespace geode::prelude;
 
 namespace {
-constexpr ccColor3B kHintColor = {245, 230, 205};
-constexpr ccColor3B kMutedColor = {200, 168, 130};
-constexpr ccColor3B kAccentColor = {255, 214, 70};
 constexpr char kNameChars[] = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,:;'()[]-_+=*/@#&~^|<>";
 
 // Rows scrolled out of the list must not take touches.
@@ -61,7 +59,7 @@ class AttemptsPopup : public Popup {
     }
 
     CCLabelBMFont* text(CCNode* parent, std::string const& value, CCPoint pos, float scale,
-                        ccColor3B color = kHintColor, float anchorX = 0.f) {
+                        ccColor3B color = tg::ui::theme().hint, float anchorX = 0.f) {
         auto label = CCLabelBMFont::create(value.c_str(), "chatFont.fnt");
         label->setScale(scale);
         label->setColor(color);
@@ -72,8 +70,8 @@ class AttemptsPopup : public Popup {
     }
 
     CCMenuItemSpriteExtra* button(CCMenu* menu, char const* label, CCPoint pos, SEL_MenuHandler callback,
-                                  char const* texture = "GJ_button_01.png", int width = 60) {
-        auto sprite = ButtonSprite::create(label, width, true, "goldFont.fnt", texture, 30.f, .7f);
+                                  char const* texture = tg::ui::theme().idleTexture, int width = 60) {
+        auto sprite = ButtonSprite::create(label, width, true, tg::ui::theme().idleFont, texture, 30.f, .7f);
         sprite->setScale(.6f);
         auto item = CCMenuItemSpriteExtra::create(sprite, this, callback);
         item->setPosition(pos);
@@ -122,7 +120,7 @@ class AttemptsPopup : public Popup {
         float height = std::max(m_list->getContentHeight(), rowHeight * m_links.size());
         content->setContentSize({listWidth, height});
         if (m_links.empty()) {
-            text(content, "No linked levels yet.", {listWidth / 2, height / 2}, .55f, kMutedColor, .5f);
+            text(content, "No linked levels yet.", {listWidth / 2, height / 2}, .55f, tg::ui::theme().muted, .5f);
             m_list->scrollToTop();
             return;
         }
@@ -136,10 +134,10 @@ class AttemptsPopup : public Popup {
             auto line = level
                 ? fmt::format("{}  ({} attempts)", name, tg::gdAttempts(level))
                 : fmt::format("{}  (not found)", name);
-            auto label = text(content, line, {6.f, y}, .55f, level ? kHintColor : kMutedColor);
+            auto label = text(content, line, {6.f, y}, .55f, level ? tg::ui::theme().hint : tg::ui::theme().muted);
             label->limitLabelWidth(listWidth - 70.f, .55f, .3f);
             auto remove = button(menu, "Remove", {listWidth - 30.f, y},
-                menu_selector(AttemptsPopup::onRemove), "GJ_button_06.png", 50);
+                menu_selector(AttemptsPopup::onRemove), tg::ui::theme().dangerTexture, 50);
             remove->setTag(row);
             m_rowKeys.push_back(key);
             ++row;
@@ -166,14 +164,16 @@ class AttemptsPopup : public Popup {
     bool init(GJGameLevel* level) {
         m_width = 390.f;
         m_height = 270.f;
-        if (!Popup::init(m_width, m_height)) return false;
+        tg::ui::refreshTheme();
+        if (!Popup::init(m_width, m_height, tg::ui::theme().popupTexture)) return false;
+        m_bgSprite->setColor(tg::ui::theme().popupTint);
         m_level = level;
         m_level->retain();
         m_ref = tg::LevelRef::from(level);
         m_links = tg::loadLinks(m_ref);
-        setTitle("Attempts", "goldFont.fnt", .7f, 22.f);
+        setTitle("Attempts", tg::ui::theme().titleFont, .7f, 22.f);
 
-        m_summary = text(m_mainLayer, "", {m_width / 2, m_height - 46.f}, .6f, kAccentColor, .5f);
+        m_summary = text(m_mainLayer, "", {m_width / 2, m_height - 46.f}, .6f, tg::ui::theme().accent, .5f);
 
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
@@ -200,7 +200,7 @@ class AttemptsPopup : public Popup {
         button(menu, "Set", {buttonX, y}, menu_selector(AttemptsPopup::onSetLost));
 
         y -= 22.f;
-        text(m_mainLayer, "Linked copies (their GD attempts are added to the total)", {labelX, y}, .45f, kMutedColor);
+        text(m_mainLayer, "Linked copies (their GD attempts are added to the total)", {labelX, y}, .45f, tg::ui::theme().muted);
 
         float listBottom = 34.f;
         float listTop = y - 10.f;
@@ -215,7 +215,7 @@ class AttemptsPopup : public Popup {
         m_list->setPosition({16.f, listBottom});
         m_mainLayer->addChild(m_list);
 
-        m_missing = text(m_mainLayer, "", {m_width / 2, 18.f}, .45f, kMutedColor, .5f);
+        m_missing = text(m_mainLayer, "", {m_width / 2, 18.f}, .45f, tg::ui::theme().muted, .5f);
         refresh();
         return true;
     }

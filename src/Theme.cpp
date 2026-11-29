@@ -1,0 +1,157 @@
+#include "Theme.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace tg::ui {
+
+namespace {
+
+ccColor3B mix(ccColor3B a, ccColor3B b, float t) {
+    t = std::clamp(t, 0.f, 1.f);
+    return {
+        (GLubyte)std::lround(a.r + (b.r - (int)a.r) * t),
+        (GLubyte)std::lround(a.g + (b.g - (int)a.g) * t),
+        (GLubyte)std::lround(a.b + (b.b - (int)a.b) * t)
+    };
+}
+
+ccColor3B brighten(ccColor3B c, float t) { return mix(c, {255, 255, 255}, t); }
+ccColor3B darken(ccColor3B c, float t) { return mix(c, {0, 0, 0}, t); }
+
+// The original warm look that matches the brown GD popup.
+Theme classic() {
+    Theme t;
+    t.popupTexture = "GJ_square01.png";
+    t.popupTint = {255, 255, 255};
+    t.cardColor = {0, 0, 0};
+    t.cardOpacity = 70;
+    t.idleTexture = "GJ_button_01.png";
+    t.activeTexture = "GJ_button_02.png";
+    t.dangerTexture = "GJ_button_06.png";
+    t.neutralTexture = "GJ_button_04.png";
+    t.idleFont = "goldFont.fnt";
+    t.activeFont = "bigFont.fnt";
+    t.titleFont = "goldFont.fnt";
+    t.hint = {245, 230, 205};
+    t.muted = {200, 168, 130};
+    t.bright = {255, 255, 255};
+    t.accent = {255, 214, 70};
+    t.preview = {230, 210, 175};
+    t.ok = {120, 230, 140};
+    t.warn = {255, 205, 90};
+    t.error = {255, 110, 110};
+    t.bar = {255, 200, 60, 210};
+    t.chip = {255, 190, 50};
+    t.chipOpacity = 50;
+    return t;
+}
+
+Theme ocean() {
+    Theme t = classic();
+    t.popupTexture = "GJ_square02.png";
+    t.cardColor = {0, 15, 50};
+    t.cardOpacity = 80;
+    t.idleTexture = "GJ_button_02.png";
+    t.activeTexture = "GJ_button_01.png";
+    t.hint = {225, 240, 255};
+    t.muted = {150, 195, 235};
+    t.accent = {120, 225, 255};
+    t.preview = {205, 228, 250};
+    t.bar = {120, 225, 255, 210};
+    t.chip = {90, 200, 255};
+    t.chipOpacity = 55;
+    return t;
+}
+
+Theme dark() {
+    Theme t = classic();
+    // Check in game: if this square is not dark enough, tint it instead,
+    // e.g. GJ_square02.png with popupTint {70, 70, 75}.
+    t.popupTexture = "GJ_square05.png";
+    t.cardColor = {0, 0, 0};
+    t.cardOpacity = 100;
+    t.idleTexture = "GJ_button_04.png";
+    t.activeTexture = "GJ_button_01.png";
+    t.idleFont = "bigFont.fnt";
+    t.titleFont = "bigFont.fnt";
+    t.hint = {225, 225, 230};
+    t.muted = {150, 150, 160};
+    t.accent = {255, 160, 70};
+    t.preview = {200, 200, 205};
+    t.bar = {255, 160, 70, 210};
+    t.chip = {255, 160, 70};
+    return t;
+}
+
+// Telegram dark mode: navy background, #5EB5F7 accent.
+Theme telegram() {
+    Theme t = classic();
+    t.popupTexture = "GJ_square02.png";
+    t.popupTint = {110, 130, 160}; // darkens the blue square toward navy
+    t.cardColor = {0, 0, 0};
+    t.cardOpacity = 90;
+    t.idleTexture = "GJ_button_04.png";
+    t.activeTexture = "GJ_button_02.png";
+    t.idleFont = "bigFont.fnt";
+    t.titleFont = "bigFont.fnt";
+    t.hint = {235, 242, 250};
+    t.muted = {130, 160, 190};
+    t.accent = {94, 181, 247};
+    t.preview = {200, 215, 235};
+    t.bar = {94, 181, 247, 220};
+    t.chip = {94, 181, 247};
+    t.chipOpacity = 60;
+    return t;
+}
+
+// Custom: a neutral grey popup and buttons (so the multiply tint lands on
+// the exact colors picked) plus the three colors from the Themes tab.
+// Accent/muted/bright/preview are derived from them so chips, the info-box
+// bar and secondary text stay readable without asking for five more colors.
+Theme custom(ThemeCfg const& cfg) {
+    Theme t = classic();
+    // GJ_square04.png and GJ_button_04.png read as light grey in the vanilla
+    // UI; check in game once built, in case either carries its own tint.
+    t.popupTexture = "GJ_square04.png";
+    t.popupTint = cfg.backgroundColor;
+    t.cardColor = {0, 0, 0};
+    t.cardOpacity = 90;
+    t.idleTexture = "GJ_button_04.png";
+    t.activeTexture = "GJ_button_04.png";
+    // goldFont has a built-in gradient that a multiply tint can't fully
+    // override; bigFont is flat white and tints cleanly.
+    t.idleFont = "bigFont.fnt";
+    t.activeFont = "bigFont.fnt";
+    t.titleFont = "bigFont.fnt";
+    t.hint = cfg.textColor;
+    t.muted = mix(cfg.textColor, cfg.backgroundColor, .45f);
+    t.preview = mix(cfg.textColor, cfg.backgroundColor, .25f);
+    t.accent = brighten(cfg.buttonColor, .35f);
+    t.bar = { t.accent.r, t.accent.g, t.accent.b, 210 };
+    t.chip = cfg.buttonColor;
+    t.chipOpacity = 55;
+    return t;
+}
+
+Theme s_theme = classic();
+
+}
+
+Theme buildTheme(ThemeCfg const& cfg) {
+    if (cfg.preset == "Ocean") return ocean();
+    if (cfg.preset == "Dark") return dark();
+    if (cfg.preset == "Telegram") return telegram();
+    if (cfg.preset == "Custom") return custom(cfg);
+    return classic();
+}
+
+Theme const& theme() {
+    return s_theme;
+}
+
+void refreshTheme() {
+    s_theme = buildTheme(tg::loadGlobalCfg().theme);
+}
+
+}
