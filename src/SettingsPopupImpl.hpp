@@ -45,6 +45,8 @@ class SettingsPopup : public PopupKit {
     std::vector<Choice> m_themeChoices;
     CCNode* m_customPanel = nullptr;
     CCLayerColor* m_customSwatches[3] = { nullptr, nullptr, nullptr };
+    // [button/background/text row][R/G/B channel]
+    TextInput* m_customInputs[3][3] = {};
     NineSlice* m_previewCard = nullptr;
     ButtonSprite* m_previewButton = nullptr;
     CCLabelBMFont* m_previewLabel = nullptr;
@@ -71,8 +73,9 @@ class SettingsPopup : public PopupKit {
     void buildStreaks(Page& page);
     void buildExtra(Page& page);
     void buildThemes(Page& page);
-    CCLayerColor* colorRow(Page& page, std::string const& title, ccColor3B& value);
+    CCLayerColor* colorRow(Page& page, std::string const& title, ccColor3B& value, int row);
     void updateCustomPreview();
+    void refreshCustomInputs();
 
 public:
     void onTab(CCObject* sender);
@@ -83,6 +86,7 @@ public:
     void onAttemptSource(CCObject* sender);
     void onAttempts(CCObject*);
     void onThemePreset(CCObject* sender);
+    void onRandomTheme(CCObject*);
     void onCheckUpdates(CCObject*);
     void onApply(CCObject*);
     void onClose(CCObject* sender) override;

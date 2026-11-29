@@ -360,7 +360,7 @@ void SettingsPopup::buildExtra(Page& page) {
 
 // ---------- Themes ----------
 
-CCLayerColor* SettingsPopup::colorRow(Page& page, std::string const& title, ccColor3B& value) {
+CCLayerColor* SettingsPopup::colorRow(Page& page, std::string const& title, ccColor3B& value, int row) {
     float y = nextRow(page, 36.f);
     card(m_customPanel, y, 32.f);
     label(m_customPanel, title, 12.f, y, .32f);
@@ -369,6 +369,7 @@ CCLayerColor* SettingsPopup::colorRow(Page& page, std::string const& title, ccCo
     swatch->setAnchorPoint({0.f, 0.f});
     swatch->setPosition({m_width * .46f, y - 9.f});
     m_customPanel->addChild(swatch);
+    m_customSwatches[row] = swatch;
 
     float inputW = 34.f;
     float gap = 8.f;
@@ -389,9 +390,24 @@ CCLayerColor* SettingsPopup::colorRow(Page& page, std::string const& title, ccCo
             changed();
         });
         m_customPanel->addChild(input);
+        m_customInputs[row][i] = input;
         m_inputs.push_back(input);
     }
     return swatch;
+}
+
+// After onRandomTheme changes the colors in code, the swatches and R/G/B
+// text fields need to catch up (their own setCallback only fires on typing).
+void SettingsPopup::refreshCustomInputs() {
+    ccColor3B* values[3] = { &m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor };
+    for (int row = 0; row < 3; ++row) {
+        auto const& color = *values[row];
+        if (m_customSwatches[row]) m_customSwatches[row]->setColor(color);
+        GLubyte const* bytes[] = { &color.r, &color.g, &color.b };
+        for (int i = 0; i < 3; ++i) {
+            if (m_customInputs[row][i]) m_customInputs[row][i]->setString(std::to_string(*bytes[i]));
+        }
+    }
 }
 
 void SettingsPopup::updateCustomPreview() {
@@ -436,10 +452,14 @@ void SettingsPopup::buildThemes(Page& page) {
     // hidden unless Custom is the selected preset.
     m_customPanel = CCNode::create();
     page.content->addChild(m_customPanel);
-    m_customSwatches[0] = colorRow(page, "Button color", m_global.theme.buttonColor);
-    m_customSwatches[1] = colorRow(page, "Background color", m_global.theme.backgroundColor);
-    m_customSwatches[2] = colorRow(page, "Text color", m_global.theme.textColor);
+    colorRow(page, "Button color", m_global.theme.buttonColor, 0);
+    colorRow(page, "Background color", m_global.theme.backgroundColor, 1);
+    colorRow(page, "Text color", m_global.theme.textColor, 2);
     note(page, "0-255 per channel. The preview below updates as you type.", 16.f);
+    float randomY = nextRow(page, 30.f);
+    button(m_customPanel, "Random colors", { m_width / 2.f, randomY },
+           menu_selector(SettingsPopup::onRandomTheme), 150.f, 22.f);
+    note(page, "Picks three colors with readable contrast. Not applied until you press Apply.", 16.f);
     spacer(page, 4.f);
 
     float previewY = nextRow(page, 42.f);

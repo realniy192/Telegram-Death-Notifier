@@ -7,6 +7,9 @@
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/NineSlice.hpp>
 
+#include <cmath>
+#include <random>
+
 using namespace geode::prelude;
 
 namespace tg::ui {
@@ -162,7 +165,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     heights[TabTelegram] = 270.f;
     heights[TabMessages] = 860.f;
     heights[TabExtra] = 640.f;
-    heights[TabThemes] = 310.f; // tune against the real popup once built
+    heights[TabThemes] = 360.f; // tune against the real popup once built
     for (int i = 0; i < kTabCount; ++i) {
         auto scroll = ScrollLayer::create({m_width, scrollHeight});
         scroll->setPosition({12.f, panelBottom + inset});
@@ -241,6 +244,68 @@ void SettingsPopup::onThemePreset(CCObject* sender) {
     m_global.theme.preset = kThemePresets[index];
     for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
     if (m_customPanel) m_customPanel->setVisible(m_global.theme.preset == "Custom");
+    changed();
+}
+
+namespace {
+// Plain 0-255 roll, no bias.
+GLubyte randomByte(std::mt19937& rng) {
+    return (GLubyte)std::uniform_int_distribution<int>(0, 255)(rng);
+}
+
+// Perceived brightness (ITU-R BT.601), 0-255.
+float luma(ccColor3B c) {
+    return .299f * c.r + .587f * c.g + .114f * c.b;
+}
+
+ccColor3B invert(ccColor3B c) {
+    return { (GLubyte)(255 - c.r), (GLubyte)(255 - c.g), (GLubyte)(255 - c.b) };
+}
+
+float colorDistance(ccColor3B a, ccColor3B b) {
+    float dr = (float)a.r - b.r, dg = (float)a.g - b.g, db = (float)a.b - b.b;
+    return std::sqrt(dr * dr + dg * dg + db * db);
+}
+
+// Background: any color. Text: forced to the opposite brightness band, so it
+// reads against the background every time instead of rolling a near-match by
+// chance. Button: any color, nudged away if it lands too close to the
+// background to tell apart.
+tg::ThemeCfg rollRandomTheme(std::mt19937& rng) {
+    tg::ThemeCfg cfg;
+    cfg.preset = "Custom";
+    cfg.backgroundColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
+    bool backgroundIsDark = luma(cfg.backgroundColor) < 128.f;
+    cfg.textColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
+    // Push the roll into the readable half instead of discarding it and
+    // re-rolling: scale into [0,90] for dark text or [165,255] for light text.
+    auto intoRange = [](GLubyte v, int lo, int hi) {
+        return (GLubyte)(lo + (int)v * (hi - lo) / 255);
+    };
+    if (backgroundIsDark) {
+        cfg.textColor = { intoRange(cfg.textColor.r, 165, 255), intoRange(cfg.textColor.g, 165, 255),
+                          intoRange(cfg.textColor.b, 165, 255) };
+    }
+    else {
+        cfg.textColor = { intoRange(cfg.textColor.r, 0, 90), intoRange(cfg.textColor.g, 0, 90),
+                          intoRange(cfg.textColor.b, 0, 90) };
+    }
+    cfg.buttonColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
+    if (colorDistance(cfg.buttonColor, cfg.backgroundColor) < 45.f) cfg.buttonColor = invert(cfg.buttonColor);
+    return cfg;
+}
+}
+
+void SettingsPopup::onRandomTheme(CCObject*) {
+    defocus();
+    static std::mt19937 rng{ std::random_device{}() };
+    m_global.theme = rollRandomTheme(rng);
+    int index = 0;
+    for (int i = 0; i < kThemePresetCount; ++i) if (kThemePresets[i] == m_global.theme.preset) index = i;
+    for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
+    if (m_customPanel) m_customPanel->setVisible(true);
+    refreshCustomInputs();
+    updateCustomPreview();
     changed();
 }
 
