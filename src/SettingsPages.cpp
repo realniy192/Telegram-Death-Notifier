@@ -45,11 +45,11 @@ void SettingsPopup::buildRuns(Page& page, PlayLayer* layer) {
     // Death % per start position: one card per start position.
     if (m_entries.empty()) {
         infoBox(m_startPanel, top - 2.f, {"No start positions in this level - only runs from *0%* count."},
-            false, kMutedColor, .5f);
+            false, theme().muted, .5f);
     } else {
         auto header = [&](std::string const& text, float x, bool left) {
             auto node = label(m_startPanel, text, x, top - 10.f, .26f, left);
-            node->setColor(kMutedColor);
+            node->setColor(theme().muted);
         };
         header("Start", 12.f, true);
         header("Notify", m_width * .56f, false);
@@ -100,7 +100,7 @@ void SettingsPopup::buildRuns(Page& page, PlayLayer* layer) {
         "*Noclip:*  every death starts a new run.",
         "*Practice:*  the start moves only after a respawn.",
         "[0%]  =  every run is sent.",
-    }, false, kMutedColor, .48f, 15.f);
+    }, false, theme().muted, .48f, 15.f);
     m_startPanel->setVisible(m_level.mode == tg::RunMode::StartPositions);
     m_stepPanel->setVisible(m_level.mode == tg::RunMode::MinimumProgress);
 }
@@ -124,7 +124,7 @@ void SettingsPopup::buildTelegram(Page& page) {
     section(page, "Telegram", "Shared by all levels");
     m_token = textField(page, "Bot token (always hidden)", m_global.token, kTokenChars, true, 64.f);
     button(page.content, "Clear", {m_width - 36.f, m_token->getPositionY()},
-           menu_selector(SettingsPopup::onClearToken), 48.f, 20.f, kDangerTexture);
+           menu_selector(SettingsPopup::onClearToken), 48.f, 20.f, theme().dangerTexture);
     textField(page, "Channel (@name or -100...)", m_global.chat, kChatChars);
     m_connection = label(page.content, "", 10.f, nextRow(page, 22.f), .26f, true, "chatFont.fnt");
     spacer(page, 4.f);
@@ -146,7 +146,7 @@ void SettingsPopup::preview(Page& page, std::string& message, std::string const&
     node->setWrappingMode(WORD_WRAP);
     node->setAnchorPoint({0.f, .5f});
     node->setPosition({12.f, nextRow(page, 30.f)});
-    node->setColor({kPreviewColor.r, kPreviewColor.g, kPreviewColor.b, 255});
+    node->setColor({theme().preview.r, theme().preview.g, theme().preview.b, 255});
     page.content->addChild(node);
     m_refresh.push_back([this, node, text = &message, fallback, run] {
         int digits = m_global.showDecimals ? m_global.decimalPlaces : 0;
@@ -187,14 +187,14 @@ void SettingsPopup::placeholders(Page& page) {
 
     float left = 17.f;
     richLine(page.content, "*Placeholders*  -  put them in any message below.", left,
-             top - 5.f - header / 2, .46f, kMutedColor);
+             top - 5.f - header / 2, .46f, theme().muted);
     float columnWidth = (m_width - left - 8.f) / columns;
     for (int i = 0; i < count; ++i) {
         float x = left + columnWidth * (i % columns);
         float y = top - 5.f - header - rowHeight * (i / columns + .5f);
         float width = chip(page.content, items[i].tag, x, y);
         auto meaning = CCLabelBMFont::create(items[i].meaning, "chatFont.fnt");
-        meaning->setColor(kHintColor);
+        meaning->setColor(theme().hint);
         meaning->setAnchorPoint({0.f, .5f});
         meaning->setPosition({x + width + 5.f, y});
         meaning->limitLabelWidth(columnWidth - width - 10.f, .44f, .25f);

@@ -30,7 +30,7 @@ bool SettingsPopup::dirty() const {
 void SettingsPopup::changed() {
     bool isDirty = dirty();
     m_dirty->setString(isDirty ? "Unsaved changes - press Apply" : "All changes saved");
-    m_dirty->setColor(isDirty ? kWarnColor : kOkColor);
+    m_dirty->setColor(isDirty ? theme().warn : theme().ok);
     for (auto const& refresh : m_refresh) refresh();
     if (m_connection) {
         bool token = !utils::string::trim(m_global.token).empty();
@@ -40,7 +40,7 @@ void SettingsPopup::changed() {
             : !chat ? "Channel is missing"
             : telegramDirty ? "Unsaved changes - press Apply to save."
             : "Token and channel are saved.");
-        m_connection->setColor(!token || !chat ? kErrorColor : telegramDirty ? kWarnColor : kOkColor);
+        m_connection->setColor(!token || !chat ? theme().error : telegramDirty ? theme().warn : theme().ok);
     }
     if (m_startButton) setSelected(*m_startButton, m_level.mode == tg::RunMode::StartPositions);
     if (m_stepButton) setSelected(*m_stepButton, m_level.mode == tg::RunMode::MinimumProgress);
