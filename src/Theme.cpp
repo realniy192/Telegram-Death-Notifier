@@ -106,25 +106,33 @@ Theme telegram() {
 }
 
 // Custom: the player's three colors drive what they actually look at —
-// every row card, every button, and the three matching preview samples —
-// while the popup's own drawn frame (GD artwork: a painted border/bevel,
-// never a flat color even when "neutral") stays the same dark panel Dark
-// uses. Trying to tint that frame with an arbitrary color was the earlier
-// bug: the frame's own baked-in shading fought the tint and came out a
-// color that matched nothing the player picked.
+// every button, a visible backdrop panel, and the three matching preview
+// samples — while the popup's own drawn frame (GD artwork: a painted
+// border/bevel, never a flat color even when "neutral") stays the same
+// dark panel Dark uses. Tinting that frame with an arbitrary color was an
+// earlier bug: its own baked-in shading fought the tint.
+//
+// Row cards (the translucent inset bar behind every toggle, on every tab,
+// built into PopupKit::card()) are NOT "Background color": that was a
+// second bug — a literal, fully-opaque fill there turned every row on
+// every tab solid, however loud the picked color. They stay a subtle
+// translucent panel instead, light-on-dark or dark-on-light depending on
+// the background's own brightness, so they read against any background.
 Theme custom(ThemeCfg const& cfg) {
     Theme t = classic();
     t.popupTexture = "GJ_square05.png"; // same neutral dark frame as Dark
     t.popupTint = {255, 255, 255};      // left untinted: see comment above
-    // Opaque and exactly the picked RGB: every row card across every tab
-    // now shows the real "Background color", not a blended approximation.
-    t.cardColor = cfg.backgroundColor;
-    t.cardOpacity = 255;
+    t.customBackdrop = true;
+    t.backdropColor = cfg.backgroundColor;
+    bool backgroundIsDark = luma(cfg.backgroundColor) < 128.f;
+    t.cardColor = backgroundIsDark ? ccColor3B{255, 255, 255} : ccColor3B{0, 0, 0};
+    t.cardOpacity = 60;
     t.idleTexture = "GJ_button_04.png"; // grey; tinted below via buttonTint
-    t.activeTexture = "GJ_button_02.png"; // vanilla cyan "selected" look,
-                                           // left untinted so a selected tab
-                                           // always reads as selected
+    t.activeTexture = "GJ_button_04.png"; // same grey; tinted via activeTint,
+                                           // so "selected" stays the player's
+                                           // own color family, just brighter
     t.buttonTint = cfg.buttonColor;
+    t.activeTint = brighten(cfg.buttonColor, .5f);
     // goldFont has a built-in gradient that a multiply tint can't fully
     // override; bigFont is flat white and tints cleanly.
     t.idleFont = "bigFont.fnt";

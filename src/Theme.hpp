@@ -30,11 +30,21 @@ struct Theme {
     char const* idleFont;
     char const* activeFont;
     char const* titleFont;
-    // Multiply tint applied to every button sprite (buttonSprite() in
+    // Multiply tint applied to every IDLE button sprite (buttonSprite() in
     // PopupKit.hpp). White = no visible change; only Custom sets this to
     // the player's picked button color, so the four fixed presets keep
     // their hand-picked vanilla button look untouched.
     ccColor3B buttonTint = {255, 255, 255};
+    // Same, but for the ACTIVE/selected look of a two-state choice button
+    // (a selected tab, the selected Runs mode, etc). Kept separate from
+    // buttonTint so "selected" still visibly differs from "idle" even when
+    // both are derived from the same picked button color.
+    ccColor3B activeTint = {255, 255, 255};
+    // When true, a flat rectangle of backdropColor is drawn behind the
+    // popup's own content (SettingsPopup::init()), so "Background color"
+    // is visible somewhere literal instead of only implied by row cards.
+    bool customBackdrop = false;
+    ccColor3B backdropColor = {0, 0, 0};
     // Text.
     ccColor3B hint;    // main explanation text
     ccColor3B muted;   // secondary notes

@@ -443,7 +443,7 @@ void SettingsPopup::buildThemes(Page& page) {
     colorRow(page, colorMenu, "Button color", m_global.theme.buttonColor, 0);
     colorRow(page, colorMenu, "Background color", m_global.theme.backgroundColor, 1);
     colorRow(page, colorMenu, "Text color", m_global.theme.textColor, 2);
-    note(page, "Tap a swatch to open the color wheel.", 16.f);
+    note(page, "Tap a swatch to open the color wheel. *Background color* tints the popup's outer frame, not the rows below.", 16.f);
     float randomY = nextRow(page, 30.f);
     button(m_customPanel, "Random colors", { m_width / 2.f, randomY },
            menu_selector(SettingsPopup::onRandomTheme), 150.f, 22.f);

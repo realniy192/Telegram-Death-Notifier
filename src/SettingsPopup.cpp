@@ -103,6 +103,19 @@ bool SettingsPopup::init(PlayLayer* layer) {
     refreshTheme();
     if (!Popup::init(width, height, theme().popupTexture)) return false;
     m_bgSprite->setColor(theme().popupTint);
+    // Added right after the frame, before every other child: draws above
+    // the frame's own art (so it isn't hidden behind it) and below
+    // everything built after this point (tabs, panel, pages), so it only
+    // shows through wherever those don't fully cover it (margins, the gap
+    // around the content panel). That gap is where "Background color"
+    // actually becomes visible, since the frame art itself stays untinted.
+    if (theme().customBackdrop) {
+        auto backdrop = CCLayerColor::create(
+            { theme().backdropColor.r, theme().backdropColor.g, theme().backdropColor.b, 255 }, width, height);
+        backdrop->setAnchorPoint({0.f, 0.f});
+        backdrop->setPosition({0.f, 0.f});
+        m_mainLayer->addChild(backdrop);
+    }
     if (m_closeBtn) m_closeBtn->setPosition(m_closeBtn->getPosition() + CCPoint{4.f, -4.f});
     m_width = width - 24.f;
     m_levelRef = tg::LevelRef::from(layer->m_level);

@@ -111,7 +111,8 @@ protected:
                       char const* idleTexture, CCPoint pos, float width, float height,
                       SEL_MenuHandler callback) {
         auto idle = buttonSprite(idleText, width, height, theme().idleFont, idleTexture, .65f, theme().buttonTint);
-        auto active = buttonSprite(activeText, width, height, theme().activeFont, theme().activeTexture, .55f);
+        auto active = buttonSprite(activeText, width, height, theme().activeFont, theme().activeTexture, .55f,
+                                   theme().activeTint);
         auto idleSize = idle->getScaledContentSize();
         auto activeSize = active->getScaledContentSize();
         CCSize size{std::max(idleSize.width, activeSize.width), std::max(idleSize.height, activeSize.height)};
