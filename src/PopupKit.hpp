@@ -80,10 +80,12 @@ protected:
     // ButtonSprite adds its own border padding, so the real size is measured
     // instead of trusting the requested width.
     ButtonSprite* buttonSprite(std::string const& text, float width, float height,
-                               char const* font, char const* texture, float textScale) {
+                               char const* font, char const* texture, float textScale,
+                               ccColor3B tint = {255, 255, 255}) {
         float scale = height / kButtonHeight;
         auto sprite = ButtonSprite::create(text.c_str(), (int)(width / scale), true,
             font, texture, kButtonHeight, textScale);
+        sprite->setColor(tint); // white = no-op; only Custom's buttonTint changes this
         auto size = sprite->getContentSize();
         sprite->setScale(std::min(width / size.width, height / size.height));
         return sprite;
@@ -95,7 +97,7 @@ protected:
         auto menu = PageMenu::create();
         menu->setPosition({0, 0});
         parent->addChild(menu);
-        auto sprite = buttonSprite(text, width, height, theme().idleFont, texture, .7f);
+        auto sprite = buttonSprite(text, width, height, theme().idleFont, texture, .7f, theme().buttonTint);
         auto item = CCMenuItemSpriteExtra::create(sprite, this, callback);
         item->setPosition(pos);
         menu->addChild(item);
@@ -103,10 +105,12 @@ protected:
     }
 
     // Two prebuilt looks (idle / selected), each with its own text and texture.
+    // Only the idle look takes the custom button tint: the active look must
+    // stay recognizably "selected" in every theme, including Custom.
     Choice makeChoice(CCMenu* menu, std::string const& idleText, std::string const& activeText,
                       char const* idleTexture, CCPoint pos, float width, float height,
                       SEL_MenuHandler callback) {
-        auto idle = buttonSprite(idleText, width, height, theme().idleFont, idleTexture, .65f);
+        auto idle = buttonSprite(idleText, width, height, theme().idleFont, idleTexture, .65f, theme().buttonTint);
         auto active = buttonSprite(activeText, width, height, theme().activeFont, theme().activeTexture, .55f);
         auto idleSize = idle->getScaledContentSize();
         auto activeSize = active->getScaledContentSize();

@@ -6,6 +6,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/NineSlice.hpp>
+#include <Geode/ui/ColorPickPopup.hpp>
 
 #include <cmath>
 #include <random>
@@ -304,9 +305,28 @@ void SettingsPopup::onRandomTheme(CCObject*) {
     for (int i = 0; i < kThemePresetCount; ++i) if (kThemePresets[i] == m_global.theme.preset) index = i;
     for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
     if (m_customPanel) m_customPanel->setVisible(true);
-    refreshCustomInputs();
+    refreshCustomSwatches();
     updateCustomPreview();
     changed();
+}
+
+// Opens the real GD color wheel (the same popup every "rgb" mod setting
+// uses) on the swatch that was tapped; getTag() on the swatch button is
+// the row index set in colorRow() (0 button, 1 background, 2 text).
+void SettingsPopup::onPickCustomColor(CCObject* sender) {
+    defocus();
+    int row = sender->getTag();
+    ccColor3B* values[3] = { &m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor };
+    if (row < 0 || row > 2) return;
+    auto target = values[row];
+    auto popup = ColorPickPopup::create(*target);
+    popup->setCallback([this, target](ccColor4B const& color) {
+        *target = { color.r, color.g, color.b };
+        refreshCustomSwatches();
+        updateCustomPreview();
+        changed();
+    });
+    popup->show();
 }
 
 void SettingsPopup::onCheckUpdates(CCObject*) {

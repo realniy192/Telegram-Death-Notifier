@@ -105,20 +105,26 @@ Theme telegram() {
     return t;
 }
 
-// Custom: a neutral grey popup and buttons (so the multiply tint lands on
-// the exact colors picked) plus the three colors from the Themes tab.
-// Accent/muted/bright/preview are derived from them so chips, the info-box
-// bar and secondary text stay readable without asking for five more colors.
+// Custom: the player's three colors drive what they actually look at —
+// every row card, every button, and the three matching preview samples —
+// while the popup's own drawn frame (GD artwork: a painted border/bevel,
+// never a flat color even when "neutral") stays the same dark panel Dark
+// uses. Trying to tint that frame with an arbitrary color was the earlier
+// bug: the frame's own baked-in shading fought the tint and came out a
+// color that matched nothing the player picked.
 Theme custom(ThemeCfg const& cfg) {
     Theme t = classic();
-    // GJ_square04.png and GJ_button_04.png read as light grey in the vanilla
-    // UI; check in game once built, in case either carries its own tint.
-    t.popupTexture = "GJ_square04.png";
-    t.popupTint = cfg.backgroundColor;
-    t.cardColor = {0, 0, 0};
-    t.cardOpacity = 90;
-    t.idleTexture = "GJ_button_04.png";
-    t.activeTexture = "GJ_button_04.png";
+    t.popupTexture = "GJ_square05.png"; // same neutral dark frame as Dark
+    t.popupTint = {255, 255, 255};      // left untinted: see comment above
+    // Opaque and exactly the picked RGB: every row card across every tab
+    // now shows the real "Background color", not a blended approximation.
+    t.cardColor = cfg.backgroundColor;
+    t.cardOpacity = 255;
+    t.idleTexture = "GJ_button_04.png"; // grey; tinted below via buttonTint
+    t.activeTexture = "GJ_button_02.png"; // vanilla cyan "selected" look,
+                                           // left untinted so a selected tab
+                                           // always reads as selected
+    t.buttonTint = cfg.buttonColor;
     // goldFont has a built-in gradient that a multiply tint can't fully
     // override; bigFont is flat white and tints cleanly.
     t.idleFont = "bigFont.fnt";

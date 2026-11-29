@@ -30,6 +30,11 @@ struct Theme {
     char const* idleFont;
     char const* activeFont;
     char const* titleFont;
+    // Multiply tint applied to every button sprite (buttonSprite() in
+    // PopupKit.hpp). White = no visible change; only Custom sets this to
+    // the player's picked button color, so the four fixed presets keep
+    // their hand-picked vanilla button look untouched.
+    ccColor3B buttonTint = {255, 255, 255};
     // Text.
     ccColor3B hint;    // main explanation text
     ccColor3B muted;   // secondary notes
