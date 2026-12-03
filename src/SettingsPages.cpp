@@ -100,7 +100,8 @@ void SettingsPopup::buildRuns(Page& page, PlayLayer* layer) {
     infoBox(m_stepPanel, boxTop, {
         "*Noclip:*  every death starts a new run.",
         "*Practice:*  the start moves only after a respawn.",
-        "[0%]  =  every run is sent.",
+        "[0%] = every *enabled* run. *Notify* applies in both modes.",
+        "Change *Notify* in *Death % per start pos*; Apply saves it.",
     }, false, theme().muted, .48f, 15.f);
     m_startPanel->setVisible(m_level.mode == tg::RunMode::StartPositions);
     m_stepPanel->setVisible(m_level.mode == tg::RunMode::MinimumProgress);
@@ -364,25 +365,29 @@ void SettingsPopup::buildExtra(Page& page) {
 void SettingsPopup::colorRow(Page& page, CCMenu* menu, std::string const& title, ccColor3B& value, int row) {
     float y = nextRow(page, 36.f);
     card(m_customPanel, y, 32.f);
-    label(m_customPanel, title, 12.f, y, .32f);
+    auto titleLabel = label(m_customPanel, title, 12.f, y, .32f);
+    titleLabel->limitLabelWidth(m_width - 104.f, .32f, .2f);
 
-    float swatchW = 56.f, swatchH = 24.f;
+    constexpr float swatchW = 56.f, swatchH = 24.f, borderSize = 2.f;
+    // Use a normal CCNode as the menu sprite. CCLayerColor ignores its
+    // anchor for positioning by default, unlike a centered menu sprite.
+    auto holder = CCNode::create();
+    holder->setContentSize({swatchW + borderSize * 2.f, swatchH + borderSize * 2.f});
+    holder->setAnchorPoint({.5f, .5f});
+    auto border = CCLayerColor::create({255, 255, 255, 255},
+        swatchW + borderSize * 2.f, swatchH + borderSize * 2.f);
+    border->setAnchorPoint({0.f, 0.f});
+    border->setPosition({0.f, 0.f});
+    holder->addChild(border);
     auto swatch = CCLayerColor::create({value.r, value.g, value.b, 255}, swatchW, swatchH);
     swatch->setAnchorPoint({0.f, 0.f});
+    swatch->setPosition({borderSize, borderSize});
+    holder->addChild(swatch);
     m_customSwatches[row] = swatch;
 
-    // A thin white border so the swatch reads as a button, not a label.
-    // CCMenuItemSpriteExtra positions this node by its own anchor point
-    // (.5, .5 here, same convention every ButtonSprite in this file uses),
-    // so no extra positioning is needed before it becomes the menu item.
-    auto border = CCLayerColor::create({255, 255, 255, 255}, swatchW + 4.f, swatchH + 4.f);
-    border->setAnchorPoint({.5f, .5f});
-    border->addChild(swatch);
-    swatch->setPosition({2.f, 2.f});
-
-    auto btn = CCMenuItemSpriteExtra::create(border, this, menu_selector(SettingsPopup::onPickCustomColor));
+    auto btn = CCMenuItemSpriteExtra::create(holder, this, menu_selector(SettingsPopup::onPickCustomColor));
     btn->setTag(row);
-    btn->setPosition({ m_width - 16.f - swatchW / 2.f - 2.f, y });
+    btn->setPosition({m_width - 16.f - holder->getContentSize().width / 2.f, y});
     menu->addChild(btn);
 }
 
@@ -430,42 +435,52 @@ void SettingsPopup::buildThemes(Page& page) {
         choice.button->setTag(i);
         m_themeChoices.push_back(choice);
     }
-    note(page, "*Classic / Ocean / Dark / Telegram* are ready-made looks. *Custom* unlocks the picker below.", 16.f);
+    note(page, "*Classic / Ocean / Dark / Telegram* are ready-made themes.", 16.f);
+    note(page, "*Custom* unlocks color selection and a live preview.", 16.f);
     spacer(page, 4.f);
+    m_themePresetHeight = page.contentHeight - page.cursor + 8.f;
 
-    // Custom panel: always laid out (so the page height stays constant),
-    // hidden unless Custom is the selected preset.
     m_customPanel = CCNode::create();
     page.content->addChild(m_customPanel);
-    auto colorMenu = PageMenu::create();
-    colorMenu->setPosition({0, 0});
-    m_customPanel->addChild(colorMenu);
-    colorRow(page, colorMenu, "Button color", m_global.theme.buttonColor, 0);
-    colorRow(page, colorMenu, "Background color", m_global.theme.backgroundColor, 1);
-    colorRow(page, colorMenu, "Text color", m_global.theme.textColor, 2);
-    note(page, "Tap a swatch to open the color wheel. *Background color* tints the popup's outer frame, not the rows below.", 16.f);
-    float randomY = nextRow(page, 30.f);
-    button(m_customPanel, "Random colors", { m_width / 2.f, randomY },
+    // All Custom-only nodes, including notes, share ONE hidden parent.
+    Page customPage = page;
+    customPage.content = m_customPanel;
+    auto colorMenu = pageMenu(customPage);
+    colorRow(customPage, colorMenu, "Button color", m_global.theme.buttonColor, 0);
+    colorRow(customPage, colorMenu, "Background color", m_global.theme.backgroundColor, 1);
+    colorRow(customPage, colorMenu, "Text color", m_global.theme.textColor, 2);
+    note(customPage, "Tap a color to open the color wheel.", 16.f);
+    float randomY = nextRow(customPage, 30.f);
+    button(m_customPanel, "Random colors", {m_width / 2.f, randomY},
            menu_selector(SettingsPopup::onRandomTheme), 150.f, 22.f);
-    note(page, "Picks three colors with readable contrast. Not applied until you press Apply.", 16.f);
-    spacer(page, 4.f);
+    note(customPage, "Random picks three colors. Press *Apply* to save.", 16.f);
+    spacer(customPage, 4.f);
 
-    // Flat color, not a textured sprite: this box must be the literal RGB
-    // you picked, with nothing baked into the art fighting the tint.
-    float previewY = nextRow(page, 42.f);
-    m_previewCard = CCLayerColor::create({0, 0, 0, 255}, (m_width - 16.f), 76.f);
-    m_previewCard->setAnchorPoint({ 0.f, .5f });
-    m_previewCard->setPosition({ 8.f, previewY });
-    m_customPanel->addChild(m_previewCard);
+    // The preview has exactly the height reserved by nextRow, with a small
+    // inset. Explicit lower-left positioning avoids CCLayer anchor rules.
+    constexpr float previewRowHeight = 42.f;
+    constexpr float previewHeight = 38.f;
+    float previewY = nextRow(customPage, previewRowHeight);
+    auto preview = CCNode::create();
+    preview->setContentSize({m_width - 16.f, previewHeight});
+    preview->setAnchorPoint({0.f, 0.f});
+    preview->setPosition({8.f, previewY - previewHeight / 2.f});
+    m_customPanel->addChild(preview);
+    m_previewCard = CCLayerColor::create({0, 0, 0, 255}, m_width - 16.f, previewHeight);
+    m_previewCard->setAnchorPoint({0.f, 0.f});
+    m_previewCard->setPosition({0.f, 0.f});
+    preview->addChild(m_previewCard);
     m_previewButton = buttonSprite("Sample", 76.f, 24.f, "bigFont.fnt", "GJ_button_04.png", .65f);
-    m_previewButton->setPosition({ 56.f, previewY });
-    m_customPanel->addChild(m_previewButton);
+    m_previewButton->setPosition({48.f, previewHeight / 2.f});
+    preview->addChild(m_previewButton);
     m_previewLabel = CCLabelBMFont::create("Sample text [42%]", "chatFont.fnt");
-    m_previewLabel->setScale(.52f);
-    m_previewLabel->setAnchorPoint({ 0.f, .5f });
-    m_previewLabel->setPosition({ 104.f, previewY });
-    m_customPanel->addChild(m_previewLabel);
+    m_previewLabel->setAnchorPoint({0.f, .5f});
+    m_previewLabel->setPosition({96.f, previewHeight / 2.f});
+    m_previewLabel->limitLabelWidth(m_width - 120.f, .52f, .3f);
+    preview->addChild(m_previewLabel);
     updateCustomPreview();
+    page.cursor = customPage.cursor;
+    m_themeCustomHeight = page.contentHeight - page.cursor + 8.f;
 
     int selected = 0;
     for (int i = 0; i < kThemePresetCount; ++i) if (kThemePresets[i] == m_global.theme.preset) selected = i;

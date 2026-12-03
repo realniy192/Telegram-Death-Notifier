@@ -296,7 +296,7 @@ class $modify(TGPlayLayer, PlayLayer) {
         }
         // Any collision that is not a progress (noclip included) breaks the streak.
         else m_fields->streak.reset();
-        if (actuallyDead && filters.levelEnabled) attachNRuns(shot, nRunsMessage(cfg));
+        if (actuallyDead && qualifies) attachNRuns(shot, nRunsMessage(cfg));
         if (shot) tg::queueScreenshot(std::move(*shot));
     }
 
@@ -311,13 +311,14 @@ class $modify(TGPlayLayer, PlayLayer) {
             auto cfg = tg::stats::load();
             auto kind = captionKind(*run, true, previousBest);
             std::optional<tg::ShotRequest> shot;
-            if (tg::shouldNotify(*run, filters, previousBest, m_isPracticeMode, true)) {
+            bool qualifies = tg::shouldNotify(*run, filters, previousBest, m_isPracticeMode, true);
+            if (qualifies) {
                 auto caption = withStats(runCaption(*run, kind), kind, cfg);
                 auto streak = extendStreak(*run);
                 shot = compose(std::move(caption), std::move(streak), 0);
             }
             else m_fields->streak.reset();
-            if (filters.levelEnabled) attachNRuns(shot, nRunsMessage(cfg));
+            if (qualifies) attachNRuns(shot, nRunsMessage(cfg));
             if (shot) {
                 PendingWin win;
                 win.request = std::move(*shot);

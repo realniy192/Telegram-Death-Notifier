@@ -387,8 +387,10 @@ protected:
 public:
     void onToggle(CCObject* sender) {
         int index = sender->getTag();
-        // CCMenuItemToggler invokes its callback before toggling the sprite.
-        *m_toggleValues.at(index) = !m_toggles.at(index)->isToggled();
+        // The staged setting is authoritative. Do not derive it from a
+        // sprite whose state can lag behind another checkbox for this value.
+        auto& value = *m_toggleValues.at(index);
+        value = !value;
         changed();
         syncTogglesLater();
     }

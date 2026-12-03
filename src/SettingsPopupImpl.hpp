@@ -44,6 +44,8 @@ class SettingsPopup : public PopupKit {
     // ---------- Themes tab ----------
     std::vector<Choice> m_themeChoices;
     CCNode* m_customPanel = nullptr;
+    float m_themePresetHeight = 0.f;
+    float m_themeCustomHeight = 0.f;
     CCLayerColor* m_customSwatches[3] = { nullptr, nullptr, nullptr };
     CCLayerColor* m_previewCard = nullptr;
     ButtonSprite* m_previewButton = nullptr;
@@ -71,6 +73,7 @@ class SettingsPopup : public PopupKit {
     void buildStreaks(Page& page);
     void buildExtra(Page& page);
     void buildThemes(Page& page);
+    void layoutThemes();
     void colorRow(Page& page, CCMenu* menu, std::string const& title, ccColor3B& value, int row);
     void updateCustomPreview();
     void refreshCustomSwatches();

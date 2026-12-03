@@ -63,6 +63,18 @@ void SettingsPopup::layoutRuns() {
     page.scroll->scrollToTop();
 }
 
+void SettingsPopup::layoutThemes() {
+    auto& page = m_pages[TabThemes];
+    bool custom = m_global.theme.preset == "Custom";
+    if (m_customPanel) m_customPanel->setVisible(custom);
+    float usedHeight = custom ? m_themeCustomHeight : m_themePresetHeight;
+    float height = std::max(page.scroll->getContentHeight(), usedHeight);
+    page.content->setPositionY(height - page.contentHeight);
+    page.scroll->m_contentLayer->setContentHeight(height);
+    // Switching from a long Custom page must never leave presets offscreen.
+    page.scroll->scrollToTop();
+}
+
 void SettingsPopup::selectMode(tg::RunMode mode) {
     defocus();
     m_level.mode = mode;
@@ -179,7 +191,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     heights[TabTelegram] = 270.f;
     heights[TabMessages] = 860.f;
     heights[TabExtra] = 640.f;
-    heights[TabThemes] = 360.f; // tune against the real popup once built
+    heights[TabThemes] = 360.f; // logical build space; layoutThemes measures visible content
     for (int i = 0; i < kTabCount; ++i) {
         auto scroll = ScrollLayer::create({m_width, scrollHeight});
         scroll->setPosition({12.f, panelBottom + inset});
@@ -200,7 +212,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
     buildExtra(m_pages[TabExtra]);
     buildThemes(m_pages[TabThemes]);
     for (int i = 0; i < kTabCount; ++i) {
-        if (i == TabRuns) continue; // laid out by layoutRuns()
+        if (i == TabRuns || i == TabThemes) continue; // dynamic layouts below
         auto& page = m_pages[i];
         float usedHeight = page.contentHeight - page.cursor + 8.f;
         float pageHeight = std::max(page.scroll->getContentHeight(), usedHeight);
@@ -209,6 +221,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
         page.scroll->scrollToTop();
     }
     layoutRuns();
+    layoutThemes();
     selectTab(TabRuns);
     changed();
     return true;
@@ -254,10 +267,11 @@ void SettingsPopup::onAttempts(CCObject*) {
 }
 
 void SettingsPopup::onThemePreset(CCObject* sender) {
+    defocus();
     int index = std::clamp(sender->getTag(), 0, kThemePresetCount - 1);
     m_global.theme.preset = kThemePresets[index];
     for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
-    if (m_customPanel) m_customPanel->setVisible(m_global.theme.preset == "Custom");
+    layoutThemes();
     changed();
 }
 

@@ -57,14 +57,14 @@ struct RunFilters {
 
 inline bool shouldNotify(RunResult const& run, RunFilters const& filters,
                          int previousBest, bool practice, bool completed) {
-    if (!filters.levelEnabled) return false;
+    // Notify is a hard gate in BOTH modes, including completions.
+    if (!filters.levelEnabled || !filters.startposEnabled) return false;
     if (filters.mode == RunMode::MinimumProgress) {
         return run.distance() >= std::clamp(filters.minRunProgress, 0, 100) * run.scale();
     }
-    if (!filters.startposEnabled ||
-        run.end < std::clamp(filters.minEndPercent, 0, 100) * run.scale()) return false;
+    if (run.end < std::clamp(filters.minEndPercent, 0, 100) * run.scale()) return false;
     return completed || practice || run.fromCheckpoint || run.start != 0 ||
-        !filters.onlyBest || run.end > previousBest * run.scale();
+        !filters.onlyBest || run.end / run.scale() > previousBest;
 }
 
 struct RunTracking {

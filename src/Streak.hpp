@@ -2,6 +2,7 @@
 
 #include "RunTracking.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -15,7 +16,12 @@ struct StreakEntry {
     int decimalPlaces = 0;
     bool from0 = false; // normal mode death or completion from 0%
     bool operator==(StreakEntry const& other) const {
-        return start == other.start && end == other.end && from0 == other.from0;
+        // Compare percentages, not raw units from different display precisions.
+        auto scale = percentScale(decimalPlaces);
+        auto otherScale = percentScale(other.decimalPlaces);
+        return from0 == other.from0
+            && static_cast<std::int64_t>(start) * otherScale == static_cast<std::int64_t>(other.start) * scale
+            && static_cast<std::int64_t>(end) * otherScale == static_cast<std::int64_t>(other.end) * scale;
     }
 };
 
@@ -24,21 +30,23 @@ struct StreakTracker {
     static constexpr size_t kMaxEntries = 50;
     std::vector<StreakEntry> entries; // the most recent kMaxEntries
     size_t total = 0;                 // full streak length
+    bool allEntriesSame = true;       // includes entries no longer in the display buffer
 
     void reset() {
         entries.clear();
         total = 0;
+        allEntriesSame = true;
     }
 
     size_t push(StreakEntry entry) {
+        if (!entries.empty() && !(entry == entries.back())) allEntriesSame = false;
         if (entries.size() >= kMaxEntries) entries.erase(entries.begin());
         entries.push_back(entry);
         return ++total;
     }
 
     bool allSame() const {
-        return !entries.empty() && std::all_of(entries.begin(), entries.end(),
-            [&](StreakEntry const& entry) { return entry == entries.front(); });
+        return !entries.empty() && allEntriesSame;
     }
 
     // "58-67" for a run, "58" (or "58%") for a progress from 0%.

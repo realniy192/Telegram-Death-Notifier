@@ -7,6 +7,11 @@ namespace tg::ui {
 
 namespace {
 
+// Same brightness calculation as the random-theme picker.
+float luma(ccColor3B c) {
+    return .299f * c.r + .587f * c.g + .114f * c.b;
+}
+
 ccColor3B mix(ccColor3B a, ccColor3B b, float t) {
     t = std::clamp(t, 0.f, 1.f);
     return {
