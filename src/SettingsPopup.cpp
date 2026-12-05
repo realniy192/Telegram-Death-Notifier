@@ -2,6 +2,8 @@
 #include "SettingsPopupImpl.hpp"
 #include "AttemptsPopup.hpp"
 #include "Updater.hpp"
+#include "DailyPopup.hpp"
+#include "FailedPostsPopup.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Notification.hpp>
@@ -24,7 +26,7 @@ constexpr char const* kTabTitles[kTabCount] = {"Runs", "Levels", "Stats", "Teleg
 bool SettingsPopup::dirty() const {
     if (!(m_global == m_originalGlobal) || !(m_level == m_originalLevel)) return true;
     if (m_levelFlags != m_originalLevelFlags) return true;
-    if (!(m_stats == m_originalStats)) return true;
+    if (!(m_stats == m_originalStats) || !(m_daily == m_originalDaily)) return true;
     for (auto const& field : m_numbers) {
         if (std::string(field.input->getString()) != std::to_string(*field.value)) return true;
     }
@@ -51,12 +53,12 @@ void SettingsPopup::changed() {
 }
 
 float SettingsPopup::runsHeight() const {
-    return std::max(340.f, 300.f + m_entries.size() * 32.f);
+    return std::max(436.f, 396.f + m_entries.size() * 32.f);
 }
 
 void SettingsPopup::layoutRuns() {
     auto& page = m_pages[TabRuns];
-    float height = m_level.mode == tg::RunMode::MinimumProgress ? 370.f
+    float height = m_level.mode == tg::RunMode::MinimumProgress ? 466.f
         : std::max(page.scroll->getContentHeight(), runsHeight());
     page.content->setPositionY(height - page.contentHeight);
     page.scroll->m_contentLayer->setContentHeight(height);
@@ -96,6 +98,8 @@ bool SettingsPopup::apply() {
         tg::setLevelEnabled(key, m_otherLevels[key], on);
     }
     if (!(m_stats == m_originalStats)) tg::stats::save(m_stats);
+    if (!(m_daily == m_originalDaily)) tg::stats::saveDaily(m_daily);
+    m_originalDaily = m_daily;
     m_originalStats = m_stats;
     m_originalGlobal = m_global;
     m_originalLevel = m_level;
@@ -122,17 +126,18 @@ bool SettingsPopup::init(PlayLayer* layer) {
     // around the content panel). That gap is where "Background color"
     // actually becomes visible, since the frame art itself stays untinted.
     if (theme().customBackdrop) {
-        auto backdrop = CCLayerColor::create(
-            { theme().backdropColor.r, theme().backdropColor.g, theme().backdropColor.b, 255 }, width, height);
-        backdrop->setAnchorPoint({0.f, 0.f});
-        backdrop->setPosition({0.f, 0.f});
-        m_mainLayer->addChild(backdrop);
+        m_bgSprite->setVisible(false);
+        auto frame = framedPanel({width, height}, theme().backdropColor,
+                                 theme().frameColor, 9.f, 1.5f);
+        m_mainLayer->addChild(frame, -1);
     }
     if (m_closeBtn) m_closeBtn->setPosition(m_closeBtn->getPosition() + CCPoint{4.f, -4.f});
     m_width = width - 24.f;
     m_levelRef = tg::LevelRef::from(layer->m_level);
     m_playLayer = layer;
     m_global = tg::loadGlobalCfg();
+    m_daily = tg::stats::loadDaily();
+    m_originalDaily = m_daily;
     m_stats = tg::stats::load();
     m_originalStats = m_stats;
     m_level = tg::loadLevelCfg(m_levelRef);
@@ -147,6 +152,7 @@ bool SettingsPopup::init(PlayLayer* layer) {
 
     setTitle("Telegram Death Notifier", theme().titleFont, .7f, 22.f);
     m_title->limitLabelWidth(width - 90.f, .7f, .3f);
+    if (theme().customBackdrop) m_title->setColor(theme().hint);
 
     // Footer: save state on the left, Apply on the right.
     m_dirty = label(m_mainLayer, "", 16.f, 22.f, .24f, true, "chatFont.fnt");
@@ -180,6 +186,13 @@ bool SettingsPopup::init(PlayLayer* layer) {
     panel->setPosition({12.f, panelBottom});
     panel->setOpacity(95);
     m_mainLayer->addChild(panel);
+    if (theme().customBackdrop) {
+        panel->setVisible(false);
+        auto insetFrame = framedPanel({m_width, viewHeight},
+            theme().backdropColor, theme().frameColor, 6.f, .6f);
+        insetFrame->setPosition({12.f, panelBottom});
+        m_mainLayer->addChild(insetFrame);
+    }
 
     // Scroll area is inset so rows never touch the rounded panel edge.
     float inset = 4.f;
@@ -187,11 +200,11 @@ bool SettingsPopup::init(PlayLayer* layer) {
     float heights[kTabCount] = {};
     heights[TabRuns] = runsHeight();
     heights[TabLevels] = 170.f + m_otherLevels.size() * 32.f;
-    heights[TabStats] = 900.f;
+    heights[TabStats] = 1600.f;
     heights[TabTelegram] = 270.f;
     heights[TabMessages] = 860.f;
     heights[TabExtra] = 640.f;
-    heights[TabThemes] = 360.f; // logical build space; layoutThemes measures visible content
+    heights[TabThemes] = 760.f; // logical space; visible content is measured
     for (int i = 0; i < kTabCount; ++i) {
         auto scroll = ScrollLayer::create({m_width, scrollHeight});
         scroll->setPosition({12.f, panelBottom + inset});
@@ -302,24 +315,18 @@ float colorDistance(ccColor3B a, ccColor3B b) {
 tg::ThemeCfg rollRandomTheme(std::mt19937& rng) {
     tg::ThemeCfg cfg;
     cfg.preset = "Custom";
-    cfg.backgroundColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
-    bool backgroundIsDark = luma(cfg.backgroundColor) < 128.f;
-    cfg.textColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
-    // Push the roll into the readable half instead of discarding it and
-    // re-rolling: scale into [0,90] for dark text or [165,255] for light text.
-    auto intoRange = [](GLubyte v, int lo, int hi) {
-        return (GLubyte)(lo + (int)v * (hi - lo) / 255);
+    ccColor3B const accents[] = {
+        {98, 183, 240}, {87, 205, 152}, {243, 181, 84},
+        {230, 134, 150}, {186, 196, 209}
     };
-    if (backgroundIsDark) {
-        cfg.textColor = { intoRange(cfg.textColor.r, 165, 255), intoRange(cfg.textColor.g, 165, 255),
-                          intoRange(cfg.textColor.b, 165, 255) };
-    }
-    else {
-        cfg.textColor = { intoRange(cfg.textColor.r, 0, 90), intoRange(cfg.textColor.g, 0, 90),
-                          intoRange(cfg.textColor.b, 0, 90) };
-    }
-    cfg.buttonColor = { randomByte(rng), randomByte(rng), randomByte(rng) };
-    if (colorDistance(cfg.buttonColor, cfg.backgroundColor) < 45.f) cfg.buttonColor = invert(cfg.buttonColor);
+    auto accent = accents[std::uniform_int_distribution<int>(0, 4)(rng)];
+    cfg.accentColor = cfg.selectedColor = cfg.frameColor = accent;
+    cfg.buttonColor = {
+        static_cast<GLubyte>(accent.r / 2),
+        static_cast<GLubyte>(accent.g / 2),
+        static_cast<GLubyte>(accent.b / 2)
+    };
+    cfg.selectedTextColor = {12, 20, 30};
     return cfg;
 }
 }
@@ -331,7 +338,7 @@ void SettingsPopup::onRandomTheme(CCObject*) {
     int index = 0;
     for (int i = 0; i < kThemePresetCount; ++i) if (kThemePresets[i] == m_global.theme.preset) index = i;
     for (int i = 0; i < (int)m_themeChoices.size(); ++i) setSelected(m_themeChoices[i], i == index);
-    if (m_customPanel) m_customPanel->setVisible(true);
+    layoutThemes();
     refreshCustomSwatches();
     updateCustomPreview();
     changed();
@@ -343,8 +350,8 @@ void SettingsPopup::onRandomTheme(CCObject*) {
 void SettingsPopup::onPickCustomColor(CCObject* sender) {
     defocus();
     int row = sender->getTag();
-    ccColor3B* values[3] = { &m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor };
-    if (row < 0 || row > 2) return;
+    ccColor3B* values[10] = {&m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor, &m_global.theme.frameColor, &m_global.theme.panelColor, &m_global.theme.mutedColor, &m_global.theme.buttonTextColor, &m_global.theme.selectedColor, &m_global.theme.selectedTextColor, &m_global.theme.accentColor};
+    if (row < 0 || row >= 10) return;
     auto target = values[row];
     auto popup = ColorPickPopup::create(*target);
     popup->setCallback([this, target](ccColor4B const& color) {
@@ -358,9 +365,25 @@ void SettingsPopup::onPickCustomColor(CCObject* sender) {
 
 void SettingsPopup::onCheckUpdates(CCObject*) {
     defocus();
+    if (dirty()) {
+        Notification::create("Press Apply first", NotificationIcon::Info)->show();
+        return;
+    }
     tg::updater::checkForUpdates();
 }
 
+void SettingsPopup::onDailyReport(CCObject*) {
+    defocus();
+    if (dirty()) {
+        Notification::create("Press Apply first", NotificationIcon::Info)->show();
+        return;
+    }
+    tg::openDailyReport(m_levelRef);
+}
+void SettingsPopup::onFailedPosts(CCObject*) {
+    defocus();
+    tg::openFailedPosts();
+}
 void SettingsPopup::onApply(CCObject*) { apply(); }
 
 void SettingsPopup::onClose(CCObject* sender) {

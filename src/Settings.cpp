@@ -59,6 +59,7 @@ bool tg::levelEnabled(LevelRef const& level) {
 
 void tg::setLevelEnabled(std::string const& key, std::string const& name, bool enabled) {
     if (key.empty()) return;
+    ++settingsEpoch();
     auto list = loadEnabledLevels();
     if (enabled) {
         auto& stored = list[key];
@@ -70,7 +71,7 @@ void tg::setLevelEnabled(std::string const& key, std::string const& name, bool e
 
 tg::RunCfg tg::loadRunCfg(LevelRef const& level, std::string const& run) {
     RunCfg cfg;
-    cfg.enabled = readLevel<bool>(level, run + "-on", true);
+    cfg.enabled = readLevel<bool>(level, run + "-on", false);
     cfg.minPercent = std::clamp((int)readLevel<int64_t>(level, run + "-min", 0), 0, 100);
     return cfg;
 }
@@ -92,6 +93,7 @@ tg::LevelCfg tg::loadLevelCfg(LevelRef const& level) {
 
 void tg::saveLevelCfg(LevelRef const& level, LevelCfg const& cfg) {
     auto mod = Mod::get();
+    ++settingsEpoch();
     setLevelEnabled(level.key, level.name, cfg.enabled);
     mod->setSavedValue(savedName(level.key, "step-mode"), cfg.mode == RunMode::MinimumProgress);
     mod->setSavedValue<int64_t>(savedName(level.key, "step-min"), cfg.minRunProgress);
@@ -101,6 +103,14 @@ void tg::saveLevelCfg(LevelRef const& level, LevelCfg const& cfg) {
 tg::GlobalCfg tg::loadGlobalCfg() {
     auto mod = Mod::get();
     GlobalCfg cfg;
+    cfg.features.master = mod->getSettingValue<bool>("master-enabled");
+    cfg.features.photos = mod->getSettingValue<bool>("screenshots-enabled");
+    cfg.features.journal = mod->getSettingValue<bool>("journal-enabled");
+    cfg.features.retry = mod->getSettingValue<bool>("retry-failed");
+    cfg.features.outbox = mod->getSettingValue<bool>("save-failed");
+    cfg.features.daily = mod->getSettingValue<bool>("daily-enabled");
+    cfg.features.updates = mod->getSettingValue<bool>("updates-enabled");
+    cfg.features.links = mod->getSettingValue<bool>("attempt-links-enabled");
     cfg.token = botToken();
     cfg.chat = mod->getSettingValue<std::string>("chat-id");
     cfg.deathMessage = mod->getSettingValue<std::string>("msg-death");
@@ -127,11 +137,27 @@ tg::GlobalCfg tg::loadGlobalCfg() {
     cfg.theme.buttonColor = mod->getSettingValue<ccColor3B>("theme-button-color");
     cfg.theme.backgroundColor = mod->getSettingValue<ccColor3B>("theme-background-color");
     cfg.theme.textColor = mod->getSettingValue<ccColor3B>("theme-text-color");
+    cfg.theme.frameColor = mod->getSettingValue<ccColor3B>("theme-frame-color");
+    cfg.theme.panelColor = mod->getSettingValue<ccColor3B>("theme-panel-color");
+    cfg.theme.mutedColor = mod->getSettingValue<ccColor3B>("theme-muted-color");
+    cfg.theme.buttonTextColor = mod->getSettingValue<ccColor3B>("theme-button-text-color");
+    cfg.theme.selectedColor = mod->getSettingValue<ccColor3B>("theme-selected-color");
+    cfg.theme.selectedTextColor = mod->getSettingValue<ccColor3B>("theme-selected-text-color");
+    cfg.theme.accentColor = mod->getSettingValue<ccColor3B>("theme-accent-color");
     return cfg;
 }
 
 void tg::saveGlobalCfg(GlobalCfg const& cfg) {
     auto mod = Mod::get();
+    ++settingsEpoch();
+    mod->setSettingValue<bool>("master-enabled", cfg.features.master);
+    mod->setSettingValue<bool>("screenshots-enabled", cfg.features.photos);
+    mod->setSettingValue<bool>("journal-enabled", cfg.features.journal);
+    mod->setSettingValue<bool>("retry-failed", cfg.features.retry);
+    mod->setSettingValue<bool>("save-failed", cfg.features.outbox);
+    mod->setSettingValue<bool>("daily-enabled", cfg.features.daily);
+    mod->setSettingValue<bool>("updates-enabled", cfg.features.updates);
+    mod->setSettingValue<bool>("attempt-links-enabled", cfg.features.links);
     setBotToken(cfg.token);
     mod->setSettingValue<std::string>("chat-id", cfg.chat);
     mod->setSettingValue<std::string>("msg-death", cfg.deathMessage);
@@ -158,6 +184,13 @@ void tg::saveGlobalCfg(GlobalCfg const& cfg) {
     mod->setSettingValue<ccColor3B>("theme-button-color", cfg.theme.buttonColor);
     mod->setSettingValue<ccColor3B>("theme-background-color", cfg.theme.backgroundColor);
     mod->setSettingValue<ccColor3B>("theme-text-color", cfg.theme.textColor);
+    mod->setSettingValue<ccColor3B>("theme-frame-color", cfg.theme.frameColor);
+    mod->setSettingValue<ccColor3B>("theme-panel-color", cfg.theme.panelColor);
+    mod->setSettingValue<ccColor3B>("theme-muted-color", cfg.theme.mutedColor);
+    mod->setSettingValue<ccColor3B>("theme-button-text-color", cfg.theme.buttonTextColor);
+    mod->setSettingValue<ccColor3B>("theme-selected-color", cfg.theme.selectedColor);
+    mod->setSettingValue<ccColor3B>("theme-selected-text-color", cfg.theme.selectedTextColor);
+    mod->setSettingValue<ccColor3B>("theme-accent-color", cfg.theme.accentColor);
 }
 
 int tg::currentDecimalPlaces() {

@@ -1,142 +1,97 @@
 #include "RatingPanel.hpp"
-
+#include "FeatureFlags.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/NineSlice.hpp>
-#include <Geode/ui/TextInput.hpp>
-
 using namespace geode::prelude;
 
 namespace {
-constexpr char kTextChars[] = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,:;'()[]-_+=*/@#&~^|<>";
-
 class RatingPanel : public CCNode {
     std::function<void(tg::RatingResult)> m_done;
     bool m_finished = false;
-    bool m_askEnjoyment = false;
-    int m_enjoyment = 0; // 0 = not set
-    CCLabelBMFont* m_value = nullptr;
-    TextInput* m_experience = nullptr;
+    std::optional<int> m_values[2];
+    CCLabelBMFont* m_labels[2]{};
 
-    void finish(bool skipped) {
+    void finish(bool skip) {
         if (m_finished) return;
         m_finished = true;
-        if (m_experience) m_experience->defocus();
-        tg::RatingResult result;
-        if (!skipped) {
-            if (m_askEnjoyment && m_enjoyment > 0) result.enjoyment = m_enjoyment;
-            if (m_experience) result.experience = std::string(utils::string::trim(m_experience->getString()));
+        tg::RatingResult r;
+        if (!skip) {
+            r.enjoyment = m_values[0];
+            r.experience = m_values[1];
         }
         auto done = std::move(m_done);
-        if (done) done(std::move(result));
+        if (done) done(r);
     }
-
-    // Buttons live in this panel, so never remove it inside their callback.
     void removeLater() {
-        this->retain();
-        geode::queueInMainThread([this] {
-            this->removeFromParent();
-            this->release();
-        });
+        retain();
+        geode::queueInMainThread([this] { removeFromParent(); release(); });
     }
-
-    void updateValue() {
-        if (!m_value) return;
-        m_value->setString(m_enjoyment ? fmt::format("{}/10", m_enjoyment).c_str() : "-/10");
+    void text(char const* value, CCPoint pos, float scale) {
+        auto n = CCLabelBMFont::create(value, "chatFont.fnt");
+        n->setScale(scale);
+        n->setPosition(pos);
+        addChild(n);
     }
-
-    CCLabelBMFont* text(char const* value, CCPoint pos, float scale, char const* font = "chatFont.fnt") {
-        auto label = CCLabelBMFont::create(value, font);
-        label->setScale(scale);
-        label->setPosition(pos);
-        this->addChild(label);
-        return label;
+    void button(CCMenu* menu, char const* value, CCPoint pos,
+                SEL_MenuHandler cb, int tag = 0) {
+        auto n = ButtonSprite::create(value, 30, true, "bigFont.fnt",
+                                      "GJ_button_04.png", 26.f, .6f);
+        n->setScale(.65f);
+        auto b = CCMenuItemSpriteExtra::create(n, this, cb);
+        b->setPosition(pos);
+        b->setTag(tag);
+        menu->addChild(b);
     }
-
-    void addButton(CCMenu* menu, char const* label, CCPoint pos, SEL_MenuHandler callback,
-                   char const* texture, float scale, int width = 40) {
-        auto sprite = ButtonSprite::create(label, width, true, "goldFont.fnt", texture, 30.f, .7f);
-        sprite->setScale(scale);
-        auto item = CCMenuItemSpriteExtra::create(sprite, this, callback);
-        item->setPosition(pos);
-        menu->addChild(item);
-    }
-
-    bool init(bool enjoyment, bool experience, std::function<void(tg::RatingResult)> done) {
+    bool init(bool enjoyment, bool experience,
+              std::function<void(tg::RatingResult)> done) {
         if (!CCNode::init()) return false;
-        m_askEnjoyment = enjoyment;
         m_done = std::move(done);
-        constexpr float width = 118.f;
-        float height = 34.f + (enjoyment ? 46.f : 0.f) + (experience ? 42.f : 0.f) + 30.f;
-        this->setContentSize({width, height});
-        this->setAnchorPoint({.5f, .5f});
-        auto background = NineSlice::create("square02_001.png");
-        background->setContentSize({width, height});
-        background->setOpacity(180);
-        background->setAnchorPoint({0.f, 0.f});
-        this->addChild(background, -1);
+        float h = 60.f + (enjoyment ? 48.f : 0.f) + (experience ? 48.f : 0.f);
+        setContentSize({130.f, h});
+        setAnchorPoint({.5f, .5f});
+        auto bg = NineSlice::create("square02_001.png");
+        bg->setContentSize(getContentSize());
+        bg->setOpacity(220);
+        bg->setAnchorPoint({0, 0});
+        addChild(bg, -1);
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
-        this->addChild(menu);
-
-        float y = height - 14.f;
-        text("Rate this level", {width / 2, y}, .42f, "goldFont.fnt");
-        y -= 22.f;
-        if (enjoyment) {
-            text("Enjoyment", {width / 2, y}, .55f);
+        addChild(menu);
+        text("Rate this level", {65.f, h - 14.f}, .6f);
+        float y = h - 36.f;
+        for (int i = 0; i < 2; ++i) {
+            if ((i == 0 && !enjoyment) || (i == 1 && !experience)) continue;
+            text(i == 0 ? "Enjoyment" : "Experience", {65.f, y}, .55f);
             y -= 20.f;
-            addButton(menu, "-", {20.f, y}, menu_selector(RatingPanel::onMinus), "GJ_button_04.png", .5f, 20);
-            m_value = text("-/10", {width / 2, y}, .4f, "bigFont.fnt");
-            addButton(menu, "+", {width - 20.f, y}, menu_selector(RatingPanel::onPlus), "GJ_button_04.png", .5f, 20);
-            updateValue();
-            y -= 26.f;
+            button(menu, "-", {20.f, y}, menu_selector(RatingPanel::onChange), i * 2);
+            button(menu, "+", {110.f, y}, menu_selector(RatingPanel::onChange), i * 2 + 1);
+            auto label = CCLabelBMFont::create("-/10", "bigFont.fnt");
+            label->setScale(.4f);
+            label->setPosition({65.f, y});
+            addChild(label);
+            m_labels[i] = label;
+            y -= 28.f;
         }
-        if (experience) {
-            text("Experience", {width / 2, y}, .55f);
-            y -= 20.f;
-            constexpr float inputScale = .6f;
-            m_experience = TextInput::create((width - 14.f) / inputScale, "Your thoughts", "bigFont.fnt");
-            m_experience->setScale(inputScale);
-            m_experience->setFilter(kTextChars);
-            m_experience->setMaxCharCount(120);
-            m_experience->setPosition({width / 2, y});
-            this->addChild(m_experience);
-            y -= 22.f;
-        }
-        addButton(menu, "Send", {width / 2 - 27.f, 16.f}, menu_selector(RatingPanel::onSend), "GJ_button_01.png", .55f);
-        addButton(menu, "Skip", {width / 2 + 27.f, 16.f}, menu_selector(RatingPanel::onSkip), "GJ_button_06.png", .55f);
+        button(menu, "Send", {35.f, 17.f}, menu_selector(RatingPanel::onSend));
+        button(menu, "Skip", {95.f, 17.f}, menu_selector(RatingPanel::onSkip));
         return true;
     }
-
 public:
-    void onMinus(CCObject*) {
-        m_enjoyment = std::max(1, (m_enjoyment ? m_enjoyment : 6) - 1);
-        updateValue();
+    void onChange(CCObject* sender) {
+        int i = sender->getTag() / 2;
+        int step = sender->getTag() % 2 ? 1 : -1;
+        m_values[i] = m_values[i] ? std::clamp(*m_values[i] + step, 0, 10) : 0;
+        m_labels[i]->setString(fmt::format("{}/10", *m_values[i]).c_str());
     }
-    void onPlus(CCObject*) {
-        m_enjoyment = std::min(10, (m_enjoyment ? m_enjoyment : 4) + 1);
-        updateValue();
-    }
-    void onSend(CCObject*) {
-        finish(false);
-        removeLater();
-    }
-    void onSkip(CCObject*) {
-        finish(true);
-        removeLater();
-    }
-    // Replay / menu / closing the screen: send what was entered so far.
-    void onExit() override {
-        finish(false);
-        CCNode::onExit();
-    }
+    void onSend(CCObject*) { finish(false); removeLater(); }
+    void onSkip(CCObject*) { finish(true); removeLater(); }
+    void onExit() override { finish(false); CCNode::onExit(); }
 
-    static RatingPanel* create(bool enjoyment, bool experience, std::function<void(tg::RatingResult)> done) {
-        auto panel = new RatingPanel();
-        if (panel->init(enjoyment, experience, std::move(done))) {
-            panel->autorelease();
-            return panel;
-        }
-        delete panel;
+    static RatingPanel* create(bool a, bool b,
+                               std::function<void(tg::RatingResult)> done) {
+        auto p = new RatingPanel();
+        if (p->init(a, b, std::move(done))) { p->autorelease(); return p; }
+        delete p;
         return nullptr;
     }
 };
@@ -144,20 +99,18 @@ public:
 
 void tg::showRatingPanel(CCNode* parent, bool enjoyment, bool experience,
                          std::function<void(RatingResult)> done) {
-    if (!parent || (!enjoyment && !experience)) {
+    if (!parent || !masterEnabled() || (!enjoyment && !experience)) {
         if (done) done({});
         return;
     }
-    auto panel = RatingPanel::create(enjoyment, experience, std::move(done));
-    if (!panel) return;
-    auto size = CCDirector::get()->getWinSize();
-    // Left margin of the end screen, clear of its main panel and buttons.
-    panel->setPosition({8.f + panel->getContentSize().width / 2, size.height / 2});
+    auto panel = RatingPanel::create(enjoyment, experience, done);
+    if (!panel) { if (done) done({}); return; }
+    auto screen = CCDirector::get()->getWinSize();
+    panel->setPosition({73.f, screen.height / 2});
     parent->addChild(panel, 100);
-    // Menus added after the screen opened need the screen's touch priority.
-    for (auto node = parent; node; node = node->getParent()) {
-        if (typeinfo_cast<EndLevelLayer*>(node)) {
-            handleTouchPriority(node, true);
+    for (auto n = parent; n; n = n->getParent()) {
+        if (typeinfo_cast<EndLevelLayer*>(n)) {
+            handleTouchPriority(n, true);
             break;
         }
     }

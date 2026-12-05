@@ -14,22 +14,22 @@ namespace tg::stats {
 enum SessionScope { ScopeLevelVisit = 0, ScopeGameLaunch = 1, ScopeToday = 2 };
 
 struct Config {
-    bool onComplete = true;
+    bool onComplete = false;
     bool onRuns = false;
     bool listDeaths = false;
     int listPercent = 50;
     bool customDeaths = false;
     int customPercent = 80;
-    bool attempts = true;
+    bool attempts = false;
     bool attemptsFromDT = false;
-    bool playtime = true;
-    bool worstFail = true;
-    bool bestRuns = true;
+    bool playtime = false;
+    bool worstFail = false;
+    bool bestRuns = false;
     int bestRunsCount = 3;
     int bestRunsMinLength = 20;
     bool askEnjoyment = false;
     bool askExperience = false;
-    bool nRuns = true;
+    bool nRuns = false;
     std::string nRunsMessage = "{player} can now beat {level} in {n} runs: {chain}";
     int sessionScope = ScopeToday;
     bool operator==(Config const&) const = default;
@@ -37,6 +37,8 @@ struct Config {
 
 Config load();
 void save(Config const& config);
+Config loadDaily();
+void saveDaily(Config const& config);
 
 // Whole percents, Death Tracker shape.
 struct LevelData {
@@ -61,10 +63,11 @@ LevelData currentData(Snapshot const& snapshot, LevelRef const& level);
 
 struct Ratings {
     std::optional<int> enjoyment;
-    std::string experience;
+    std::optional<int> experience;
 };
 
 std::string ratingLines(Ratings const& ratings);
+std::string dailyReport(LevelRef const& level, Config const& config, Ratings const& ratings);
 // Empty when no metric is enabled.
 std::string block(Config const& config, LevelData const& data, int attempts);
 

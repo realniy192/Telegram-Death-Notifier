@@ -20,6 +20,7 @@ class SettingsPopup : public PopupKit {
     PlayLayer* m_playLayer = nullptr;
     std::vector<Choice> m_streakModes;
     tg::stats::Config m_stats, m_originalStats;
+    tg::stats::Config m_daily, m_originalDaily;
     std::vector<Choice> m_attemptSources;
     tg::LevelCfg m_level, m_originalLevel;
     tg::GlobalCfg m_global, m_originalGlobal;
@@ -46,9 +47,10 @@ class SettingsPopup : public PopupKit {
     CCNode* m_customPanel = nullptr;
     float m_themePresetHeight = 0.f;
     float m_themeCustomHeight = 0.f;
-    CCLayerColor* m_customSwatches[3] = { nullptr, nullptr, nullptr };
+    CCLayerColor* m_customSwatches[10] = {};
+    CCNode* m_previewRoot = nullptr;
     CCLayerColor* m_previewCard = nullptr;
-    ButtonSprite* m_previewButton = nullptr;
+    CCNode* m_previewButton = nullptr;
     CCLabelBMFont* m_previewLabel = nullptr;
 
     // ---------- state (SettingsPopup.cpp) ----------
@@ -90,6 +92,8 @@ public:
     void onPickCustomColor(CCObject* sender);
     void onRandomTheme(CCObject*);
     void onCheckUpdates(CCObject*);
+    void onDailyReport(CCObject*);
+    void onFailedPosts(CCObject*);
     void onApply(CCObject*);
     void onClose(CCObject* sender) override;
     static SettingsPopup* create(PlayLayer* layer);

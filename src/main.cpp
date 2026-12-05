@@ -10,6 +10,7 @@
 #include "Screenshot.hpp"
 #include "Stats.hpp"
 #include "Streak.hpp"
+#include "FeatureFlags.hpp"
 
 using namespace geode::prelude;
 
@@ -40,7 +41,10 @@ class $modify(TGPlayLayer, PlayLayer) {
         bool restoredCheckpoint = false;
         bool handlingCollision = false;
         bool journaling = false;   // this visit is being recorded
-        bool timeCounted = false;  // current attempt time already added
+        double accountedTime = 0.;
+        bool runtimeMaster = false;
+        bool runtimeJournal = false;
+        uint64_t runtimeEpoch = 0;
         int seenAttempts = 0;      // PlayLayer::m_attempts already recorded
     };
 
@@ -60,7 +64,8 @@ class $modify(TGPlayLayer, PlayLayer) {
         auto level = tg::loadLevelCfg(ref);
         std::string key = m_startPosObject ? tg::spKey(m_startPosObject->getPositionX()) : "zero";
         auto cfg = tg::loadRunCfg(ref, key);
-        return { level.enabled, level.mode, cfg.enabled, cfg.minPercent, level.minRunProgress,
+        return { tg::featureEnabled("screenshots-enabled") && level.enabled,
+                 level.mode, cfg.enabled, cfg.minPercent, level.minRunProgress,
                  Mod::get()->getSettingValue<bool>("only-best") };
     }
 
@@ -202,16 +207,65 @@ class $modify(TGPlayLayer, PlayLayer) {
     }
 
     void countAttemptTime() {
-        if (!m_fields->journaling || m_fields->timeCounted) return;
-        m_fields->timeCounted = true;
-        tg::journal::addPlaytime(m_gameState.m_levelTime);
+        double now = std::max(0.0, static_cast<double>(m_gameState.m_levelTime));
+        if (m_fields->journaling && tg::featureEnabled("journal-enabled") &&
+            now > m_fields->accountedTime)
+            tg::journal::addPlaytime(now - m_fields->accountedTime);
+        m_fields->accountedTime = now;
     }
 
-    void journalResult(tg::RunResult const& run) {
-        if (!m_fields->journaling) return;
-        int start = run.start / run.scale(), end = run.end / run.scale();
+    void syncRuntime() {
+        if (m_fields->ref.key.empty()) return;
+        bool master = tg::masterEnabled();
+        bool journal = tg::featureEnabled("journal-enabled");
+        bool masterChanged = master != m_fields->runtimeMaster;
+        if (masterChanged || journal != m_fields->runtimeJournal ||
+            m_fields->runtimeEpoch != tg::settingsEpoch()) {
+            m_fields->streak.reset();
+            g_pendingWin.reset();
+            m_fields->runtimeEpoch = tg::settingsEpoch();
+        }
+        if (masterChanged) {
+            m_fields->run.restart(this->getCurrentPercent(), m_isPracticeMode);
+        }
+        if (journal != m_fields->journaling) {
+            if (m_fields->journaling) tg::journal::endVisit();
+            m_fields->hasSnapshot = false;
+            if (journal) {
+                tg::journal::beginVisit(m_fields->ref);
+                m_fields->snapshot = tg::stats::takeSnapshot(m_fields->ref);
+                m_fields->hasSnapshot = true;
+                if (tg::stats::load().nRuns)
+                    tg::stats::initChain(m_fields->ref, levelData());
+                tg::journal::addAttempts(1);
+            }
+            m_fields->journaling = journal;
+            m_fields->seenAttempts = m_attempts;
+            m_fields->accountedTime = static_cast<double>(m_gameState.m_levelTime);
+        }
+        m_fields->runtimeMaster = master;
+        m_fields->runtimeJournal = journal;
+    }
+
+    void journalResult(tg::RunResult const& run, bool completed = false) {
+        if (!m_fields->journaling || !tg::featureEnabled("journal-enabled")) return;
+        int start = run.start / run.scale();
+        int end = completed ? 100 : std::min(99, run.end / run.scale());
         if (fromZero(run)) tg::journal::addDeath(end);
         else tg::journal::addRun(start, end);
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        syncRuntime();
+        if (m_fields->journaling) {
+            syncAttempts();
+            if (!m_isPaused && !m_hasCompletedLevel &&
+                m_player1 && !m_player1->m_isDead)
+                countAttemptTime();
+            else
+                m_fields->accountedTime = static_cast<double>(m_gameState.m_levelTime);
+        }
     }
 
     // ---------- hooks ----------
@@ -220,14 +274,8 @@ class $modify(TGPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
         m_fields->ref = tg::LevelRef::from(level);
         m_fields->run.restart(this->getCurrentPercent(), m_fields->run.fromCheckpoint);
-        // Local stats only; nothing is posted unless the level is turned on.
-        tg::journal::beginVisit(m_fields->ref);
-        m_fields->journaling = true;
-        syncAttempts();
-        m_fields->snapshot = tg::stats::takeSnapshot(m_fields->ref);
-        m_fields->hasSnapshot = true;
-        // Existing history only sets the baseline; later improvements post.
-        tg::stats::initChain(m_fields->ref, levelData());
+        // No background statistics or snapshots until explicitly enabled.
+        syncRuntime();
         return true;
     }
 
@@ -242,7 +290,8 @@ class $modify(TGPlayLayer, PlayLayer) {
         // Keep the exact percent recorded inside loadFromCheckpoint.
         if (!m_fields->restoredCheckpoint) m_fields->run.restart(this->getCurrentPercent());
         m_fields->resetting = false;
-        m_fields->timeCounted = false;
+        m_fields->accountedTime = static_cast<double>(m_gameState.m_levelTime);
+        syncRuntime();
         syncAttempts();
     }
 
@@ -258,12 +307,15 @@ class $modify(TGPlayLayer, PlayLayer) {
     void loadFromCheckpoint(CheckpointObject* checkpoint) {
         PlayLayer::loadFromCheckpoint(checkpoint);
         if (!checkpoint) return;
+        m_fields->accountedTime = static_cast<double>(m_gameState.m_levelTime);
         m_fields->run.restart(this->getCurrentPercent(), true);
         if (m_fields->resetting) m_fields->restoredCheckpoint = true;
         g_pendingWin.reset();
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
+        syncRuntime();
+        if (!tg::masterEnabled()) { PlayLayer::destroyPlayer(player, obj); return; }
         if (obj == m_anticheatSpike || m_fields->resetting || m_fields->handlingCollision) {
             PlayLayer::destroyPlayer(player, obj);
             return;
@@ -278,7 +330,7 @@ class $modify(TGPlayLayer, PlayLayer) {
         PlayLayer::destroyPlayer(player, obj);
         bool actuallyDead = (player && player->m_isDead) || (m_player1 && m_player1->m_isDead) ||
             (m_gameState.m_isDualMode && m_player2 && m_player2->m_isDead);
-        if (result && actuallyDead) journalResult(*result);
+        if (result && actuallyDead) { countAttemptTime(); journalResult(*result); }
         if (result && !actuallyDead && filters.mode == tg::RunMode::MinimumProgress) {
             m_fields->run.continueAfterCollision(percent);
         }
@@ -301,11 +353,13 @@ class $modify(TGPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
+        syncRuntime();
+        if (!tg::masterEnabled()) { PlayLayer::levelComplete(); return; }
         int previousBest = m_level->m_normalPercent.value();
         auto run = m_fields->run.finish(100.0, tg::currentDecimalPlaces());
         if (run) {
             g_pendingWin.reset();
-            journalResult(*run);
+            journalResult(*run, true);
             countAttemptTime();
             auto filters = currentFilters();
             auto cfg = tg::stats::load();
@@ -343,6 +397,7 @@ class $modify(TGEndLayer, EndLevelLayer) {
     }
 
     void onTGShot(float) {
+        if (!tg::featureEnabled("screenshots-enabled")) { g_pendingWin.reset(); return; }
         if (!g_pendingWin) return;
         auto win = std::move(*g_pendingWin);
         g_pendingWin.reset();

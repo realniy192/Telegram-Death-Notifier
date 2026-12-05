@@ -125,31 +125,25 @@ Theme telegram() {
 // the background's own brightness, so they read against any background.
 Theme custom(ThemeCfg const& cfg) {
     Theme t = classic();
-    t.popupTexture = "GJ_square05.png"; // same neutral dark frame as Dark
-    t.popupTint = {255, 255, 255};      // left untinted: see comment above
+    t.popupTexture = "GJ_square05.png";
+    t.popupTint = {255, 255, 255};
     t.customBackdrop = true;
     t.backdropColor = cfg.backgroundColor;
-    bool backgroundIsDark = luma(cfg.backgroundColor) < 128.f;
-    t.cardColor = backgroundIsDark ? ccColor3B{255, 255, 255} : ccColor3B{0, 0, 0};
-    t.cardOpacity = 60;
-    t.idleTexture = "GJ_button_04.png"; // grey; tinted below via buttonTint
-    t.activeTexture = "GJ_button_04.png"; // same grey; tinted via activeTint,
-                                           // so "selected" stays the player's
-                                           // own color family, just brighter
+    t.frameColor = cfg.frameColor;
+    t.cardColor = cfg.panelColor;
+    t.cardOpacity = 255;
     t.buttonTint = cfg.buttonColor;
-    t.activeTint = brighten(cfg.buttonColor, .5f);
-    // goldFont has a built-in gradient that a multiply tint can't fully
-    // override; bigFont is flat white and tints cleanly.
-    t.idleFont = "bigFont.fnt";
-    t.activeFont = "bigFont.fnt";
-    t.titleFont = "bigFont.fnt";
-    t.hint = cfg.textColor;
-    t.muted = mix(cfg.textColor, cfg.backgroundColor, .45f);
-    t.preview = mix(cfg.textColor, cfg.backgroundColor, .25f);
-    t.accent = brighten(cfg.buttonColor, .35f);
-    t.bar = { t.accent.r, t.accent.g, t.accent.b, 210 };
-    t.chip = cfg.buttonColor;
-    t.chipOpacity = 55;
+    t.activeTint = cfg.selectedColor;
+    t.buttonText = cfg.buttonTextColor;
+    t.activeText = cfg.selectedTextColor;
+    t.idleFont = t.activeFont = t.titleFont = "bigFont.fnt";
+    t.idleTexture = t.activeTexture = "GJ_button_04.png";
+    t.hint = t.bright = t.preview = cfg.textColor;
+    t.muted = cfg.mutedColor;
+    t.accent = cfg.accentColor;
+    t.bar = {t.accent.r, t.accent.g, t.accent.b, 210};
+    t.chip = cfg.selectedColor;
+    t.chipOpacity = 90;
     return t;
 }
 

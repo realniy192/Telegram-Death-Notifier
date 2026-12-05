@@ -1,4 +1,5 @@
 #include "Attempts.hpp"
+#include "FeatureFlags.hpp"
 
 #include <Geode/Geode.hpp>
 #include <cvolton.level-id-api/include/EditorIDs.hpp>
@@ -84,6 +85,7 @@ int tg::gdAttempts(GJGameLevel* level) {
 tg::AttemptTotals tg::attemptTotals(LevelRef const& level, GJGameLevel* current) {
     AttemptTotals totals;
     totals.own = gdAttempts(current);
+    if (!featureEnabled("attempt-links-enabled")) return totals;
     totals.lost = lostAttempts(level);
     for (auto const& [key, name] : loadLinks(level)) {
         auto linked = findLevel(key);

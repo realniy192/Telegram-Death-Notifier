@@ -6,10 +6,16 @@
 
 namespace tg {
 
+struct ShotDestination {
+    std::string chat;
+    std::string botId; // public numeric ID, never the secret token
+    uint64_t epoch = 0;
+};
 struct ShotText {
     std::string caption;  // empty: photo without caption
     std::string followUp; // optional text message sent right after the photo
     uint64_t ticket = 0;  // internal: deferred shot waiting for its caption
+    ShotDestination destination;
 };
 
 struct ShotRequest {

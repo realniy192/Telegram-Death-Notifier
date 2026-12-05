@@ -1,122 +1,101 @@
 #include "Journal.hpp"
-
-#include <Geode/Geode.hpp>
+#include "FeatureFlags.hpp"
+#include "StorageIO.hpp"
 #include <Geode/modify/AppDelegate.hpp>
 #include <matjson/stl_serialize.hpp>
+#include <chrono>
 #include <cmath>
 #include <ctime>
+#include <set>
 
 using namespace geode::prelude;
 using tg::journal::LevelStats;
 
-template <>
-struct matjson::Serialize<LevelStats> {
-    static geode::Result<LevelStats> fromJson(matjson::Value const& value) {
-        LevelStats stats;
-        if (value.contains("name")) stats.name = value["name"].asString().unwrapOrDefault();
-        if (value.contains("attempts")) stats.attempts = (int)value["attempts"].asInt().unwrapOrDefault();
-        if (value.contains("deaths")) stats.deaths = value["deaths"].as<std::map<std::string, int>>().unwrapOrDefault();
-        if (value.contains("runs")) stats.runs = value["runs"].as<std::map<std::string, int>>().unwrapOrDefault();
-        if (value.contains("playtime")) stats.playtime = value["playtime"].asDouble().unwrapOrDefault();
-        return geode::Ok(stats);
+template<> struct matjson::Serialize<LevelStats> {
+    static geode::Result<LevelStats> fromJson(matjson::Value const& v) {
+        LevelStats s;
+        if (v.contains("name")) s.name = v["name"].asString().unwrapOrDefault();
+        if (v.contains("attempts"))
+            s.attempts = (int)std::clamp<int64_t>(v["attempts"].asInt().unwrapOr(0), 0, 2147483647);
+        if (v.contains("deaths"))
+            s.deaths = v["deaths"].as<std::map<std::string, int>>().unwrapOrDefault();
+        if (v.contains("runs"))
+            s.runs = v["runs"].as<std::map<std::string, int>>().unwrapOrDefault();
+        if (v.contains("playtime"))
+            s.playtime = std::max(0., v["playtime"].asDouble().unwrapOr(0.));
+        return geode::Ok(s);
     }
-    static matjson::Value toJson(LevelStats const& stats) {
+    static matjson::Value toJson(LevelStats const& s) {
         return matjson::makeObject({
-            { "name", stats.name },
-            { "attempts", stats.attempts },
-            { "deaths", stats.deaths },
-            { "runs", stats.runs },
-            { "playtime", stats.playtime }
+            {"name", s.name}, {"attempts", s.attempts},
+            {"deaths", s.deaths}, {"runs", s.runs}, {"playtime", s.playtime}
         });
     }
 };
 
 namespace {
 using Day = std::map<std::string, LevelStats>;
-constexpr int kFlushEvery = 20;
-
+using Clock = std::chrono::steady_clock;
 struct State {
-    std::string key;
-    std::string name;
-    bool inVisit = false;
+    std::string key, name;
+    bool visiting = false;
     LevelStats visit;
     Day launch;
-    std::string day;
-    Day today;
-    bool todayLoaded = false;
-    int unsaved = 0;
+    std::map<std::string, Day> days;
+    std::set<std::string> dirty;
+    Clock::time_point lastFlush = Clock::now();
 };
-
-State& state() {
-    static State s;
-    return s;
-}
-
-std::filesystem::path dayPath(std::string const& day) {
+State& state() { static State s; return s; }
+std::filesystem::path pathFor(std::string const& day) {
     return Mod::get()->getSaveDir() / "journal" / (day + ".json");
 }
-
-void saveDay() {
-    auto& s = state();
-    if (!s.todayLoaded || s.unsaved == 0) return;
-    auto path = dayPath(s.day);
-    (void)file::createDirectoryAll(path.parent_path());
-    auto result = file::writeString(path, matjson::Value(s.today).dump(matjson::NO_INDENTATION));
-    if (!result) log::warn("Could not save the session journal");
-    s.unsaved = 0;
+Day readDay(std::string const& day) {
+    auto json = tg::storage::readJson(pathFor(day));
+    return json ? json.unwrap().as<Day>().unwrapOrDefault() : Day{};
 }
-
-Day loadDay(std::string const& day) {
-    auto path = dayPath(day);
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) return {};
-    auto json = file::readJson(path);
-    if (!json) {
-        log::warn("Session journal for {} is unreadable; starting it fresh", day);
-        return {};
+Day& dayFor(std::string const& day) {
+    auto& days = state().days;
+    if (!days.contains(day)) days[day] = readDay(day);
+    return days.at(day);
+}
+void save() {
+    auto& s = state();
+    for (auto it = s.dirty.begin(); it != s.dirty.end();) {
+        if (tg::storage::writeAtomic(pathFor(*it),
+            matjson::Value(s.days.at(*it)).dump(matjson::NO_INDENTATION))) {
+            it = s.dirty.erase(it);
+        } else {
+            log::warn("Could not save journal day {}; keeping unsaved data", *it);
+            ++it;
+        }
     }
-    return json.unwrap().as<Day>().unwrapOrDefault();
+    s.lastFlush = Clock::now();
 }
-
-// Every record lands in the calendar day it happens in.
-Day& todayBucket() {
+template<class F> void record(F apply) {
     auto& s = state();
-    auto now = tg::journal::today();
-    if (!s.todayLoaded || s.day != now) {
-        saveDay();
-        s.day = now;
-        s.today = loadDay(now);
-        s.todayLoaded = true;
-    }
-    return s.today;
-}
-
-template <class F>
-void record(F&& apply) {
-    auto& s = state();
-    if (!s.inVisit) return;
+    if (!s.visiting || !tg::featureEnabled("journal-enabled")) return;
     apply(s.visit);
     auto& launch = s.launch[s.key];
     launch.name = s.name;
     apply(launch);
-    auto& day = todayBucket()[s.key];
+    auto date = tg::journal::today();
+    auto& day = dayFor(date)[s.key];
     day.name = s.name;
     apply(day);
-    if (++s.unsaved >= kFlushEvery) saveDay();
+    s.dirty.insert(date);
+    if (Clock::now() - s.lastFlush >= std::chrono::seconds(10)) save();
+}
+template<class T> void counts(T& target, T const& source) {
+    for (auto const& [key, n] : source) target[key] += n;
+}
 }
 
-template <class Map>
-void addCounts(Map& target, Map const& source) {
-    for (auto const& [key, value] : source) target[key] += value;
-}
-}
-
-LevelStats& LevelStats::operator+=(LevelStats const& other) {
-    if (name.empty()) name = other.name;
-    attempts += other.attempts;
-    addCounts(deaths, other.deaths);
-    addCounts(runs, other.runs);
-    playtime += other.playtime;
+LevelStats& LevelStats::operator+=(LevelStats const& s) {
+    if (name.empty()) name = s.name;
+    attempts += s.attempts;
+    counts(deaths, s.deaths);
+    counts(runs, s.runs);
+    playtime += s.playtime;
     return *this;
 }
 
@@ -128,95 +107,78 @@ std::string tg::journal::today() {
 #else
     localtime_r(&now, &local);
 #endif
-    char buffer[16] = {};
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
+    char b[16]{};
+    std::strftime(b, sizeof(b), "%Y-%m-%d", &local);
+    return b;
 }
-
 void tg::journal::beginVisit(LevelRef const& level) {
+    if (!featureEnabled("journal-enabled")) return;
     auto& s = state();
-    if (s.inVisit) endVisit();
+    if (s.visiting) endVisit();
     s.key = level.key;
     s.name = level.name;
     s.visit = {};
     s.visit.name = level.name;
-    s.inVisit = true;
+    s.visiting = true;
 }
-
 void tg::journal::endVisit() {
-    auto& s = state();
-    if (!s.inVisit) return;
-    s.inVisit = false;
-    saveDay();
+    state().visiting = false;
+    save();
 }
-
-void tg::journal::addAttempts(int count) {
-    if (count <= 0) return;
-    record([count](LevelStats& stats) { stats.attempts += count; });
+void tg::journal::addAttempts(int n) {
+    if (n > 0) record([=](LevelStats& s) { s.attempts += n; });
 }
-
-void tg::journal::addDeath(int percent) {
-    auto key = std::to_string(std::clamp(percent, 0, 100));
-    record([&](LevelStats& stats) { stats.deaths[key]++; });
+void tg::journal::addDeath(int p) {
+    record([=](LevelStats& s) { ++s.deaths[std::to_string(std::clamp(p, 0, 100))]; });
 }
-
-void tg::journal::addRun(int start, int end) {
-    auto key = fmt::format("{}-{}", std::clamp(start, 0, 100), std::clamp(end, 0, 100));
-    record([&](LevelStats& stats) { stats.runs[key]++; });
+void tg::journal::addRun(int a, int b) {
+    record([=](LevelStats& s) {
+        ++s.runs[fmt::format("{}-{}", std::clamp(a, 0, 100), std::clamp(b, 0, 100))];
+    });
 }
-
-void tg::journal::addPlaytime(double seconds) {
-    if (!std::isfinite(seconds) || seconds <= 0) return;
-    seconds = std::min(seconds, 86400.0);
-    record([seconds](LevelStats& stats) { stats.playtime += seconds; });
+void tg::journal::addPlaytime(double t) {
+    if (std::isfinite(t) && t > 0)
+        record([=](LevelStats& s) { s.playtime += std::min(t, 86400.); });
 }
-
-LevelStats tg::journal::stats(Scope scope, std::string const& levelKey) {
+LevelStats tg::journal::stats(Scope scope, std::string const& key) {
     auto& s = state();
     if (scope == Scope::LevelVisit) return s.visit;
-    Day const& source = scope == Scope::GameLaunch ? s.launch : todayBucket();
-    if (!levelKey.empty()) {
-        auto it = source.find(levelKey);
-        return it == source.end() ? LevelStats{} : it->second;
+    auto const& rows = scope == Scope::GameLaunch ? s.launch : dayFor(today());
+    if (!key.empty()) {
+        auto it = rows.find(key);
+        return it == rows.end() ? LevelStats{} : it->second;
     }
     LevelStats total;
-    for (auto const& [key, stats] : source) total += stats;
+    for (auto const& [k, row] : rows) total += row;
     return total;
 }
-
-void tg::journal::flush() {
-    saveDay();
-}
-
+void tg::journal::flush() { save(); }
 std::map<std::string, LevelStats> tg::journal::perLevel(Scope scope) {
     auto& s = state();
-    if (scope == Scope::LevelVisit) {
-        if (!s.inVisit) return {};
-        return {{s.key, s.visit}};
-    }
-    return scope == Scope::GameLaunch ? s.launch : todayBucket();
+    if (scope == Scope::LevelVisit)
+        return s.visiting ? Day{{s.key, s.visit}} : Day{};
+    return scope == Scope::GameLaunch ? s.launch : dayFor(today());
 }
-
-LevelStats tg::journal::allTime(std::string const& levelKey) {
-    saveDay();
+LevelStats tg::journal::allTime(std::string const& key) {
+    save();
     LevelStats total;
-    auto folder = Mod::get()->getSaveDir() / "journal";
+    std::set<std::string> days;
+    auto root = Mod::get()->getSaveDir() / "journal";
     std::error_code ec;
-    if (!std::filesystem::is_directory(folder, ec)) return total;
-    for (auto const& entry : std::filesystem::directory_iterator(folder, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        auto day = loadDay(utils::string::pathToString(entry.path().stem()));
-        if (auto it = day.find(levelKey); it != day.end()) total += it->second;
+    for (auto const& e : std::filesystem::directory_iterator(root, ec)) {
+        if (e.path().extension() == ".json") days.insert(e.path().stem().string());
+    }
+    for (auto const& [date, data] : state().days) days.insert(date);
+    for (auto const& date : days) {
+        auto data = state().days.contains(date) ? state().days.at(date) : readDay(date);
+        auto it = data.find(key);
+        if (it != data.end()) total += it->second;
     }
     return total;
 }
-
 std::string tg::journal::currentKey() {
-    auto& s = state();
-    return s.inVisit ? s.key : "";
+    return state().visiting ? state().key : "";
 }
-
-// The game can close straight from a level; keep the last attempts.
 class $modify(TGJournalSave, AppDelegate) {
     void trySaveGame(bool force) {
         tg::journal::flush();

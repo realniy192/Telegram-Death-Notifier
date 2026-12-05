@@ -2,6 +2,7 @@
 
 // Building blocks of the settings popup pages (moved out of SettingsPopup.cpp).
 #include "PopupWidgets.hpp"
+#include "ThemeDrawing.hpp"
 
 #include <Geode/ui/NineSlice.hpp>
 
@@ -51,6 +52,7 @@ protected:
         node->setPosition({ x, y });
         float desiredScale = std::string_view(font) == "chatFont.fnt" ? scale * 2.2f : scale;
         node->limitLabelWidth(m_width - 28.f, desiredScale, desiredScale * .7f);
+        if (theme().customBackdrop) node->setColor(theme().hint);
         parent->addChild(node);
         return node;
     }
@@ -65,6 +67,13 @@ protected:
     // Rounded translucent card behind a row, like the inset panels in vanilla GD.
     void card(CCNode* parent, float y, float height, float x = 4.f, float width = 0.f) {
         if (width <= 0.f) width = m_width - x * 2.f;
+        if (theme().customBackdrop) {
+            auto bg = framedPanel({width, height}, theme().cardColor,
+                theme().frameColor, 4.f, .45f);
+            bg->setPosition({x, y - height / 2.f});
+            parent->addChild(bg, -1);
+            return;
+        }
         auto bg = NineSlice::create("square02b_001.png");
         // Built at 2x and scaled down so the corner radius stays small on short rows.
         bg->setContentSize({ width * 2.f, height * 2.f });
@@ -79,9 +88,11 @@ protected:
     // Builds a vanilla ButtonSprite and scales it to fit inside width x height.
     // ButtonSprite adds its own border padding, so the real size is measured
     // instead of trusting the requested width.
-    ButtonSprite* buttonSprite(std::string const& text, float width, float height,
+    CCNode* buttonSprite(std::string const& text, float width, float height,
                                char const* font, char const* texture, float textScale,
                                ccColor3B tint = {255, 255, 255}) {
+        if (theme().customBackdrop)
+            return customButton(text, width, height, theme(), false);
         float scale = height / kButtonHeight;
         auto sprite = ButtonSprite::create(text.c_str(), (int)(width / scale), true,
             font, texture, kButtonHeight, textScale);
@@ -111,8 +122,10 @@ protected:
                       char const* idleTexture, CCPoint pos, float width, float height,
                       SEL_MenuHandler callback) {
         auto idle = buttonSprite(idleText, width, height, theme().idleFont, idleTexture, .65f, theme().buttonTint);
-        auto active = buttonSprite(activeText, width, height, theme().activeFont, theme().activeTexture, .55f,
-                                   theme().activeTint);
+        auto active = theme().customBackdrop
+            ? customButton(activeText, width, height, theme(), true)
+            : buttonSprite(activeText, width, height, theme().activeFont,
+                theme().activeTexture, .55f, theme().activeTint);
         auto idleSize = idle->getScaledContentSize();
         auto activeSize = active->getScaledContentSize();
         CCSize size{std::max(idleSize.width, activeSize.width), std::max(idleSize.height, activeSize.height)};
@@ -259,6 +272,7 @@ protected:
         titleLabel->setAnchorPoint({0.f, .5f});
         titleLabel->setPosition({8.f, y});
         titleLabel->limitLabelWidth(caption.empty() ? m_width - 16.f : m_width * .62f, .5f, .25f);
+        if (theme().customBackdrop) titleLabel->setColor(theme().hint);
         page.content->addChild(titleLabel);
         if (!caption.empty()) {
             auto captionLabel = CCLabelBMFont::create(caption.c_str(), "chatFont.fnt");

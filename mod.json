@@ -87,7 +87,7 @@
       "type": "bool",
       "name": "Post streaks",
       "description": "Progresses in a row with no plain death in between.",
-      "default": true
+      "default": false
     },
     "streak-min": {
       "type": "int",
@@ -231,6 +231,117 @@
         235,
         235,
         235
+      ]
+    },
+    "master-enabled": {
+      "type": "bool",
+      "name": "Enable mod",
+      "description": "Off by default. Enable individual features separately.",
+      "default": false
+    },
+    "screenshots-enabled": {
+      "type": "bool",
+      "name": "Automatic screenshots",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "journal-enabled": {
+      "type": "bool",
+      "name": "Collect local statistics",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "retry-failed": {
+      "type": "bool",
+      "name": "Retry failed posts once",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "save-failed": {
+      "type": "bool",
+      "name": "Keep failed posts",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "daily-enabled": {
+      "type": "bool",
+      "name": "Daily level reports",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "updates-enabled": {
+      "type": "bool",
+      "name": "Allow update checks",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "attempt-links-enabled": {
+      "type": "bool",
+      "name": "Use linked attempt totals",
+      "description": "Off by default. The master switch is also required.",
+      "default": false
+    },
+    "theme-frame-color": {
+      "type": "rgb",
+      "name": "Custom: window and row borders",
+      "default": [
+        132,
+        159,
+        192
+      ]
+    },
+    "theme-panel-color": {
+      "type": "rgb",
+      "name": "Custom: rows and panels",
+      "default": [
+        40,
+        49,
+        65
+      ]
+    },
+    "theme-muted-color": {
+      "type": "rgb",
+      "name": "Custom: secondary text",
+      "default": [
+        189,
+        200,
+        215
+      ]
+    },
+    "theme-button-text-color": {
+      "type": "rgb",
+      "name": "Custom: button text",
+      "default": [
+        255,
+        255,
+        255
+      ]
+    },
+    "theme-selected-color": {
+      "type": "rgb",
+      "name": "Custom: selected button",
+      "default": [
+        106,
+        173,
+        235
+      ]
+    },
+    "theme-selected-text-color": {
+      "type": "rgb",
+      "name": "Custom: selected button text",
+      "default": [
+        12,
+        26,
+        42
+      ]
+    },
+    "theme-accent-color": {
+      "type": "rgb",
+      "name": "Custom: values and highlights",
+      "default": [
+        113,
+        191,
+        245
       ]
     }
   }

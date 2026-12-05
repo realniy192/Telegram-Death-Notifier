@@ -1,4 +1,5 @@
 #include "Updater.hpp"
+#include "FeatureFlags.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Notification.hpp>
@@ -157,6 +158,10 @@ void handleRelease(web::WebResponse& res) {
 }
 
 void tg::updater::checkForUpdates() {
+    if (!featureEnabled("updates-enabled")) {
+        toast("Updates are disabled. Enable them in Extra.", NotificationIcon::Info);
+        return;
+    }
     if (s_busy) {
         toast("Already checking for updates", NotificationIcon::Info);
         return;

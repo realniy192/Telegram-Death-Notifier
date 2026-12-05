@@ -1,6 +1,7 @@
 #include "Stats.hpp"
 #include "Journal.hpp"
 #include "Screenshot.hpp"
+#include "FeatureFlags.hpp"
 
 #include <Geode/Geode.hpp>
 #include <algorithm>
@@ -102,6 +103,32 @@ Config tg::stats::load() {
     return mod->getSavedValue<Config>(kConfigKey);
 }
 
+Config tg::stats::loadDaily() {
+    auto mod = Mod::get();
+    if (mod->hasSavedValue("daily-stats-config"))
+        return mod->getSavedValue<Config>("daily-stats-config");
+    Config c;
+    c.listPercent = 1;
+    return c;
+}
+void tg::stats::saveDaily(Config const& config) {
+    Mod::get()->setSavedValue("daily-stats-config", config);
+}
+std::string tg::stats::dailyReport(
+    LevelRef const& level, Config const& cfg, Ratings const& ratings
+) {
+    auto day = journal::stats(journal::Scope::Today, level.key);
+    LevelData data;
+    addJournal(data, day);
+    auto text = block(cfg, data, day.attempts);
+    auto lines = ratingLines({
+        cfg.askEnjoyment ? ratings.enjoyment : std::nullopt,
+        cfg.askExperience ? ratings.experience : std::nullopt
+    });
+    if (!lines.empty()) text += (text.empty() ? "Stats:\n" : "\n") + lines;
+    if (text.empty()) return "";
+    return level.name + " | " + journal::today() + "\n" + text;
+}
 void tg::stats::save(Config const& config) {
     Mod::get()->setSavedValue(kConfigKey, config);
 }
@@ -132,9 +159,9 @@ tg::stats::LevelData tg::stats::currentData(Snapshot const& snapshot, LevelRef c
 
 std::string tg::stats::ratingLines(Ratings const& ratings) {
     std::vector<std::string> lines;
-    if (ratings.enjoyment) lines.push_back(fmt::format("Enjoyment: {}/10", *ratings.enjoyment));
-    auto experience = std::string(utils::string::trim(ratings.experience));
-    if (!experience.empty()) lines.push_back("Experience: " + experience);
+    if (ratings.enjoyment) lines.push_back(fmt::format("Enjoyment: {}/10", std::clamp(*ratings.enjoyment, 0, 10)));
+    if (ratings.experience) lines.push_back(fmt::format("Experience: {}/10",
+        std::clamp(*ratings.experience, 0, 10)));
     std::string out;
     for (auto const& line : lines) out += (out.empty() ? "" : "\n") + line;
     return out;
@@ -150,11 +177,11 @@ std::string tg::stats::block(Config const& config, LevelData const& data, int at
     if (config.listDeaths) lines.push_back(fmt::format("Deaths after {}%: {}", config.listPercent, deathsFrom(config.listPercent)));
     if (config.customDeaths) lines.push_back(fmt::format("Deaths after {}%: {}", config.customPercent, deathsFrom(config.customPercent)));
     if (config.attempts && attempts >= 0) lines.push_back(fmt::format("Attempts: {}", attempts));
-    if (config.playtime && data.playtimeNs > 0) lines.push_back("Playtime: " + formatDuration(data.playtimeNs));
+    if (config.playtime) lines.push_back("Playtime: " + formatDuration(data.playtimeNs));
     if (config.worstFail) {
         int worst = -1;
         for (auto const& [key, count] : data.deaths) if (count > 0 && key < 100) worst = std::max(worst, key);
-        if (worst >= 0) lines.push_back(fmt::format("Worst fail: {}%", worst));
+        lines.push_back(worst >= 0 ? fmt::format("Worst fail: {}%", worst) : "Worst fail: none");
     }
     if (config.bestRuns) {
         std::vector<int> starts;
@@ -322,6 +349,7 @@ std::string summaryText(std::string const& player, int scope, std::map<std::stri
 }
 
 void tg::stats::sendSummary(int scope, std::string const& player) {
+    if (!featureEnabled("daily-enabled") || !featureEnabled("journal-enabled")) return;
     scope = std::clamp(scope, 0, 2);
     auto journalScope = scope == ScopeLevelVisit ? journal::Scope::LevelVisit
         : scope == ScopeGameLaunch ? journal::Scope::GameLaunch : journal::Scope::Today;

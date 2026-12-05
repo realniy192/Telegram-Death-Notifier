@@ -43,6 +43,9 @@ struct Theme {
     // When true, a flat rectangle of backdropColor is drawn behind the
     // popup's own content (SettingsPopup::init()), so "Background color"
     // is visible somewhere literal instead of only implied by row cards.
+    ccColor3B frameColor = {255, 255, 255};
+    ccColor3B buttonText = {255, 255, 255};
+    ccColor3B activeText = {255, 255, 255};
     bool customBackdrop = false;
     ccColor3B backdropColor = {0, 0, 0};
     // Text.

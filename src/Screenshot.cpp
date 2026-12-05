@@ -1,6 +1,8 @@
 #include "Screenshot.hpp"
 #include "ShotCommon.hpp"
 #include "Upload.hpp"
+#include "FeatureFlags.hpp"
+#include <deque>
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCDirector.hpp>
@@ -30,6 +32,9 @@ constexpr size_t kMaxCaptionBytes = 4096;
 constexpr size_t kMaxPNGBytes = 10 * 1024 * 1024;
 std::mutex s_queueMutex;
 std::atomic_bool s_busy = false;
+struct CapturedBatch { Frame frame; std::vector<tg::ShotText> captions; };
+std::deque<CapturedBatch> s_captured;
+constexpr size_t kRawBudget = 96 * 1024 * 1024;
 
 // Held only through capture/encoding. Upload backpressure is independent, so
 // an in-flight HTTP request does not suppress the next attempt's screenshot.
@@ -150,12 +155,26 @@ struct PendingShot {
 std::vector<PendingShot> s_pending; // guarded by s_queueMutex
 uint64_t s_nextShotId = 0;
 
-void encode(Frame frame, std::vector<tg::ShotText> captions) {
+void startEncoding(Frame frame, std::vector<tg::ShotText> captions) {
     s_busy.store(true);
     std::shared_ptr<BatchLease> lease;
     try { lease = std::make_shared<BatchLease>(); }
     catch (...) { s_busy.store(false); throw; }
-    encodeAndSend(std::move(frame), std::move(captions), std::move(lease), currentEncodeOptions());
+    encodeAndSend(std::move(frame), std::move(captions),
+                  std::move(lease), currentEncodeOptions());
+}
+void encode(Frame frame, std::vector<tg::ShotText> captions) {
+    if (!s_busy.load()) {
+        startEncoding(std::move(frame), std::move(captions));
+        return;
+    }
+    size_t bytes = frame.pixels.size();
+    for (auto const& b : s_captured) bytes += b.frame.pixels.size();
+    if (bytes > kRawBudget || s_captured.size() >= 4) {
+        encodeFailed(captions, "Screenshot encoder backlog is full; no wrong frame was substituted");
+        return;
+    }
+    s_captured.push_back({std::move(frame), std::move(captions)});
 }
 
 void storeFallbacks(std::vector<uint64_t> const& ids, Frame const& frame) {
@@ -177,8 +196,18 @@ void runCallbacks(std::vector<std::function<void()>>& callbacks) {
 }
 
 void capturePending() {
-    // The previous frame is still encoding: keep the queue and retry next frame.
-    if (s_busy.load()) return;
+    if (!tg::featureEnabled("screenshots-enabled")) {
+        for (auto const& batch : s_captured)
+            for (auto const& text : batch.captions)
+                if (text.ticket) tg::upload::forgetTicket(text.ticket);
+        s_captured.clear();
+    }
+    // Read back the right render frame, independently of PNG encoding.
+    if (!s_busy.load() && !s_captured.empty()) {
+        auto batch = std::move(s_captured.front());
+        s_captured.pop_front();
+        startEncoding(std::move(batch.frame), std::move(batch.captions));
+    }
     auto now = std::chrono::steady_clock::now();
     std::optional<Frame> restartFrame;
     std::vector<tg::ShotText> captions;
@@ -186,6 +215,14 @@ void capturePending() {
     std::vector<std::function<void()>> callbacks;
     {
         std::lock_guard lock(s_queueMutex);
+        for (auto it = s_pending.begin(); it != s_pending.end();) {
+            if (!tg::featureEnabled("screenshots-enabled") ||
+                it->text.destination.epoch != tg::settingsEpoch()) {
+                if (it->text.ticket) tg::upload::forgetTicket(it->text.ticket);
+                if (it->onCaptured) geode::queueInMainThread(std::move(it->onCaptured));
+                it = s_pending.erase(it);
+            } else ++it;
+        }
         if (s_pending.empty()) return;
         auto flushed = std::find_if(s_pending.begin(), s_pending.end(),
             [](PendingShot const& shot) { return shot.flushed && shot.fallback; });
@@ -242,6 +279,7 @@ void capturePending() {
 } // namespace
 
 uint64_t tg::queueScreenshot(ShotRequest request) {
+    if (!featureEnabled("screenshots-enabled")) return 0;
     if (request.caption.size() > kMaxCaptionBytes || request.followUp.size() > kMaxCaptionBytes) {
         log::warn("Screenshot caption exceeds queue size limit; dropped");
         upload::notifyError("Post dropped: the message is too long");
@@ -258,6 +296,7 @@ uint64_t tg::queueScreenshot(ShotRequest request) {
         PendingShot shot;
         shot.id = ++s_nextShotId;
         shot.text = {std::move(request.caption), std::move(request.followUp), request.deferred ? shot.id : 0};
+        shot.text.destination = upload::destination();
         shot.due = std::chrono::steady_clock::now() + std::chrono::milliseconds(delay);
         shot.wantFallback = delay > 0;
         shot.onCaptured = std::move(request.onCaptured);
@@ -277,20 +316,28 @@ void tg::resolveDeferredScreenshot(uint64_t ticket, ShotText text) {
 }
 
 void tg::flushDelayedScreenshots() {
-    std::lock_guard lock(s_queueMutex);
-    auto now = std::chrono::steady_clock::now();
-    for (auto& shot : s_pending) {
-        if (shot.due <= now) continue;
-        if (shot.fallback) shot.flushed = true;
-        // Death and restart in the same frame: no earlier frame exists, so
-        // capture as soon as possible instead of losing the message.
-        else shot.due = now;
+    std::vector<std::function<void()>> callbacks;
+    {
+        std::lock_guard lock(s_queueMutex);
+        for (auto it = s_pending.begin(); it != s_pending.end();) {
+            if (it->fallback) {
+                it->flushed = true;
+                ++it;
+                continue;
+            }
+            if (it->text.ticket) upload::forgetTicket(it->text.ticket);
+            callbacks.push_back(std::move(it->onCaptured));
+            it = s_pending.erase(it);
+            upload::notifyError(
+                "Level changed before a screenshot frame existed. No next-attempt frame was sent.");
+        }
     }
+    runCallbacks(callbacks);
 }
 
 void tg::sendTelegramText(std::string text) {
     if (text.empty()) return;
-    if (text.size() > kMaxCaptionBytes) text.resize(kMaxCaptionBytes);
+    if (!masterEnabled()) return;
     upload::sendText(std::move(text));
 }
 

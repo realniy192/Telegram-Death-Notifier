@@ -17,6 +17,9 @@ constexpr char kMessageChars[] = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS
 
 void SettingsPopup::buildRuns(Page& page, PlayLayer* layer) {
     section(page, std::string(layer->m_level->m_levelName), "This level only");
+    toggle(page.content, "Enable mod (master switch)", m_global.features.master, nextRow(page, 32.f));
+    toggle(page.content, "Automatic screenshots", m_global.features.photos, nextRow(page, 32.f));
+    note(page, "Enable the mod, screenshots, this level AND the desired Notify rows.", 32.f);
     toggle(page.content, "Enabled for this level", m_level.enabled, nextRow(page, 32.f));
     note(page, "*Off by default.*  Nothing is posted until you turn a level on here.", 16.f);
     button(page.content, "Attempts & linked copies", {m_width / 2, nextRow(page, 30.f)},
@@ -124,6 +127,11 @@ void SettingsPopup::buildLevels(Page& page) {
 
 void SettingsPopup::buildTelegram(Page& page) {
     section(page, "Telegram", "Shared by all levels");
+    toggle(page.content, "Retry failed posts once", m_global.features.retry, nextRow(page, 32.f));
+    toggle(page.content, "Keep failed posts", m_global.features.outbox, nextRow(page, 32.f));
+    button(page.content, "Failed posts", {m_width / 2, nextRow(page, 30.f)},
+        menu_selector(SettingsPopup::onFailedPosts), 140.f, 22.f);
+    note(page, "Saved posts keep the original channel. No token is stored with them.", 16.f);
     m_token = textField(page, "Bot token (always hidden)", m_global.token, kTokenChars, true, 64.f);
     button(page.content, "Clear", {m_width - 36.f, m_token->getPositionY()},
            menu_selector(SettingsPopup::onClearToken), 48.f, 20.f, theme().dangerTexture);
@@ -229,6 +237,9 @@ void SettingsPopup::buildMessages(Page& page) {
 
 void SettingsPopup::buildStats(Page& page) {
     section(page, "Stats", "Shared by all levels");
+    toggle(page.content, "Collect local statistics", m_global.features.journal, nextRow(page, 32.f));
+    toggle(page.content, "Use linked attempt totals", m_global.features.links, nextRow(page, 32.f));
+    note(page, "Daily reports count only history recorded while collection is enabled.", 16.f);
     toggle(page.content, "Attach to level complete (100%)", m_stats.onComplete, nextRow(page, 32.f));
     toggle(page.content, "Attach to runs", m_stats.onRuns, nextRow(page, 32.f));
     if (tg::dt::available()) {
@@ -277,7 +288,19 @@ void SettingsPopup::buildStats(Page& page) {
     textField(page, "Message", m_stats.nRunsMessage, kMessageChars);
     preview(page, m_stats.nRunsMessage, "{player} can now beat {level} in {n} runs: {chain}", false);
     note(page, "Overlapping runs from [0%] to [100%]. Never posted for a full run.", 16.f);
-    // Session summary is hidden until it is finished (code kept in Stats.cpp).
+    spacer(page, 8.f);
+    section(page, "Daily level report", "Independent metrics");
+    toggle(page.content, "Enable daily reports", m_global.features.daily, nextRow(page, 32.f));
+    toggle(page.content, "Daily: deaths after %", m_daily.listDeaths, nextRow(page, 32.f));
+    numberField(page.content, "Daily: death threshold %", m_daily.listPercent, nextRow(page, 34.f), 1, 100);
+    toggle(page.content, "Daily: attempts", m_daily.attempts, nextRow(page, 32.f));
+    toggle(page.content, "Daily: playtime", m_daily.playtime, nextRow(page, 32.f));
+    toggle(page.content, "Daily: worst fail", m_daily.worstFail, nextRow(page, 32.f));
+    toggle(page.content, "Daily: Enjoyment (0-10)", m_daily.askEnjoyment, nextRow(page, 32.f));
+    toggle(page.content, "Daily: Experience (0-10)", m_daily.askExperience, nextRow(page, 32.f));
+    note(page, "This level and local calendar day. No linked-copy or all-time totals.", 16.f);
+    button(page.content, "Preview daily report", {m_width / 2, nextRow(page, 32.f)},
+        menu_selector(SettingsPopup::onDailyReport), 180.f, 22.f);
 
     m_refresh.push_back([this, list, custom, bestCount, bestLength] {
         list->setEnabled(m_stats.listDeaths);
@@ -354,6 +377,7 @@ void SettingsPopup::buildExtra(Page& page) {
     note(page, "Recreates the old diagonal render bug.  [60]  =  classic look.");
     spacer(page, 6.f);
     section(page, "Updates", "From GitHub releases");
+    toggle(page.content, "Allow update checks", m_global.features.updates, nextRow(page, 32.f));
     note(page, fmt::format("Installed version:  *{}*", Mod::get()->getVersion().toVString()), 16.f);
     button(page.content, "Check for updates", {m_width / 2, nextRow(page, 32.f)},
            menu_selector(SettingsPopup::onCheckUpdates), 150.f, 22.f);
@@ -394,18 +418,40 @@ void SettingsPopup::colorRow(Page& page, CCMenu* menu, std::string const& title,
 // After onRandomTheme or a color-picker callback changes a color in code,
 // the three swatches need to catch up to it.
 void SettingsPopup::refreshCustomSwatches() {
-    ccColor3B* values[3] = { &m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor };
-    for (int row = 0; row < 3; ++row) {
+    ccColor3B* values[10] = {&m_global.theme.buttonColor, &m_global.theme.backgroundColor, &m_global.theme.textColor, &m_global.theme.frameColor, &m_global.theme.panelColor, &m_global.theme.mutedColor, &m_global.theme.buttonTextColor, &m_global.theme.selectedColor, &m_global.theme.selectedTextColor, &m_global.theme.accentColor};
+    for (int row = 0; row < 10; ++row)
         if (m_customSwatches[row]) m_customSwatches[row]->setColor(*values[row]);
-    }
 }
 
 void SettingsPopup::updateCustomPreview() {
-    if (!m_previewCard) return;
-    auto const& t = m_global.theme;
-    m_previewCard->setColor(t.backgroundColor);
-    if (m_previewButton) m_previewButton->setColor(t.buttonColor);
-    if (m_previewLabel) m_previewLabel->setColor(t.textColor);
+    if (!m_previewRoot) return;
+    m_previewRoot->removeAllChildrenWithCleanup(true);
+    auto t = buildTheme(m_global.theme);
+    auto size = m_previewRoot->getContentSize();
+    m_previewRoot->addChild(framedPanel(
+        size, t.backdropColor, t.frameColor, 6.f, 1.f));
+    auto row = framedPanel(
+        {size.width - 12.f, 28.f}, t.cardColor, t.frameColor, 4.f, .5f);
+    row->setPosition({6.f, 6.f});
+    m_previewRoot->addChild(row);
+    auto idle = customButton("Button", 80.f, 24.f, t);
+    idle->setPosition({50.f, 20.f});
+    m_previewRoot->addChild(idle);
+    auto active = customButton("Selected", 80.f, 24.f, t, true);
+    active->setPosition({136.f, 20.f});
+    m_previewRoot->addChild(active);
+    auto sample = CCLabelBMFont::create("Sample text 42%", "chatFont.fnt");
+    sample->setColor(t.hint);
+    sample->setAnchorPoint({0.f, .5f});
+    sample->setPosition({12.f, 51.f});
+    sample->limitLabelWidth(size.width * .48f, .62f, .3f);
+    m_previewRoot->addChild(sample);
+    auto muted = CCLabelBMFont::create("Secondary text", "chatFont.fnt");
+    muted->setColor(t.muted);
+    muted->setAnchorPoint({1.f, .5f});
+    muted->setPosition({size.width - 12.f, 51.f});
+    muted->limitLabelWidth(size.width * .4f, .5f, .24f);
+    m_previewRoot->addChild(muted);
 }
 
 void SettingsPopup::buildThemes(Page& page) {
@@ -446,38 +492,27 @@ void SettingsPopup::buildThemes(Page& page) {
     Page customPage = page;
     customPage.content = m_customPanel;
     auto colorMenu = pageMenu(customPage);
-    colorRow(customPage, colorMenu, "Button color", m_global.theme.buttonColor, 0);
-    colorRow(customPage, colorMenu, "Background color", m_global.theme.backgroundColor, 1);
-    colorRow(customPage, colorMenu, "Text color", m_global.theme.textColor, 2);
-    note(customPage, "Tap a color to open the color wheel.", 16.f);
-    float randomY = nextRow(customPage, 30.f);
-    button(m_customPanel, "Random colors", {m_width / 2.f, randomY},
-           menu_selector(SettingsPopup::onRandomTheme), 150.f, 22.f);
-    note(customPage, "Random picks three colors. Press *Apply* to save.", 16.f);
-    spacer(customPage, 4.f);
-
-    // The preview has exactly the height reserved by nextRow, with a small
-    // inset. Explicit lower-left positioning avoids CCLayer anchor rules.
-    constexpr float previewRowHeight = 42.f;
-    constexpr float previewHeight = 38.f;
-    float previewY = nextRow(customPage, previewRowHeight);
-    auto preview = CCNode::create();
-    preview->setContentSize({m_width - 16.f, previewHeight});
-    preview->setAnchorPoint({0.f, 0.f});
-    preview->setPosition({8.f, previewY - previewHeight / 2.f});
-    m_customPanel->addChild(preview);
-    m_previewCard = CCLayerColor::create({0, 0, 0, 255}, m_width - 16.f, previewHeight);
-    m_previewCard->setAnchorPoint({0.f, 0.f});
-    m_previewCard->setPosition({0.f, 0.f});
-    preview->addChild(m_previewCard);
-    m_previewButton = buttonSprite("Sample", 76.f, 24.f, "bigFont.fnt", "GJ_button_04.png", .65f);
-    m_previewButton->setPosition({48.f, previewHeight / 2.f});
-    preview->addChild(m_previewButton);
-    m_previewLabel = CCLabelBMFont::create("Sample text [42%]", "chatFont.fnt");
-    m_previewLabel->setAnchorPoint({0.f, .5f});
-    m_previewLabel->setPosition({96.f, previewHeight / 2.f});
-    m_previewLabel->limitLabelWidth(m_width - 120.f, .52f, .3f);
-    preview->addChild(m_previewLabel);
+    float previewY = nextRow(customPage, 80.f);
+    m_previewRoot = CCNode::create();
+    m_previewRoot->setContentSize({m_width - 16.f, 72.f});
+    m_previewRoot->setPosition({8.f, previewY - 36.f});
+    m_customPanel->addChild(m_previewRoot);
+    note(customPage, "Background, button and button-text colors are independent.", 16.f);
+    colorRow(customPage, colorMenu, "Button background", m_global.theme.buttonColor, 0);
+    colorRow(customPage, colorMenu, "Window background", m_global.theme.backgroundColor, 1);
+    colorRow(customPage, colorMenu, "Main text", m_global.theme.textColor, 2);
+    colorRow(customPage, colorMenu, "Window and row borders", m_global.theme.frameColor, 3);
+    colorRow(customPage, colorMenu, "Rows and panels", m_global.theme.panelColor, 4);
+    colorRow(customPage, colorMenu, "Secondary text", m_global.theme.mutedColor, 5);
+    colorRow(customPage, colorMenu, "Button text", m_global.theme.buttonTextColor, 6);
+    colorRow(customPage, colorMenu, "Selected button", m_global.theme.selectedColor, 7);
+    colorRow(customPage, colorMenu, "Selected button text", m_global.theme.selectedTextColor, 8);
+    colorRow(customPage, colorMenu, "Values and highlights", m_global.theme.accentColor, 9);
+    note(customPage, "Tap a swatch to open the color picker.", 16.f);
+    button(m_customPanel, "Random palette",
+        {m_width / 2.f, nextRow(customPage, 30.f)},
+        menu_selector(SettingsPopup::onRandomTheme), 150.f, 22.f);
+    note(customPage, "Preview updates now. Apply and reopen for the whole window.", 16.f);
     updateCustomPreview();
     page.cursor = customPage.cursor;
     m_themeCustomHeight = page.contentHeight - page.cursor + 8.f;

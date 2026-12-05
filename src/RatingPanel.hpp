@@ -9,8 +9,8 @@ namespace cocos2d { class CCNode; }
 namespace tg {
 
 struct RatingResult {
-    std::optional<int> enjoyment; // 1-10, empty when not set
-    std::string experience;
+    std::optional<int> enjoyment; // 0-10; nullopt is different from zero
+    std::optional<int> experience;
 };
 
 // Compact panel on the left edge of the level complete screen. `done` runs

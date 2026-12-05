@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Level.hpp"
+#include "FeatureFlags.hpp"
 #include "RunTracking.hpp"
 #include <cocos2d.h>
 #include <limits>
@@ -17,7 +18,7 @@ constexpr int kStreakMinFloor = 2;
 constexpr int kStreakMinCeiling = std::numeric_limits<int>::max();
 
 struct RunCfg {
-    bool enabled = true;
+    bool enabled = false;
     int minPercent = 0;
     bool operator==(RunCfg const&) const = default;
 };
@@ -34,24 +35,34 @@ struct LevelCfg {
 // Custom uses the three colors below. Picked in the Themes tab; the colors
 // are plain Geode "rgb" settings underneath, same as any other setting here.
 struct ThemeCfg {
-    std::string preset = "Classic"; // Classic, Ocean, Dark, Telegram, Custom
-    cocos2d::ccColor3B buttonColor = {140, 140, 150};
-    cocos2d::ccColor3B backgroundColor = {50, 50, 58};
-    cocos2d::ccColor3B textColor = {235, 235, 235};
-    // Written by hand instead of "= default": don't assume cocos2d gives
-    // ccColor3B an operator== in every version.
+    std::string preset = "Classic";
+    cocos2d::ccColor3B buttonColor = {52, 100, 155};
+    cocos2d::ccColor3B backgroundColor = {27, 32, 42};
+    cocos2d::ccColor3B textColor = {240, 243, 248};
+    cocos2d::ccColor3B frameColor = {132, 159, 192};
+    cocos2d::ccColor3B panelColor = {40, 49, 65};
+    cocos2d::ccColor3B mutedColor = {189, 200, 215};
+    cocos2d::ccColor3B buttonTextColor = {255, 255, 255};
+    cocos2d::ccColor3B selectedColor = {106, 173, 235};
+    cocos2d::ccColor3B selectedTextColor = {12, 26, 42};
+    cocos2d::ccColor3B accentColor = {113, 191, 245};
     bool operator==(ThemeCfg const& other) const {
         return preset == other.preset
-            && buttonColor.r == other.buttonColor.r && buttonColor.g == other.buttonColor.g
-            && buttonColor.b == other.buttonColor.b
-            && backgroundColor.r == other.backgroundColor.r && backgroundColor.g == other.backgroundColor.g
-            && backgroundColor.b == other.backgroundColor.b
-            && textColor.r == other.textColor.r && textColor.g == other.textColor.g
-            && textColor.b == other.textColor.b;
+            && buttonColor.r == other.buttonColor.r && buttonColor.g == other.buttonColor.g && buttonColor.b == other.buttonColor.b
+            && backgroundColor.r == other.backgroundColor.r && backgroundColor.g == other.backgroundColor.g && backgroundColor.b == other.backgroundColor.b
+            && textColor.r == other.textColor.r && textColor.g == other.textColor.g && textColor.b == other.textColor.b
+            && frameColor.r == other.frameColor.r && frameColor.g == other.frameColor.g && frameColor.b == other.frameColor.b
+            && panelColor.r == other.panelColor.r && panelColor.g == other.panelColor.g && panelColor.b == other.panelColor.b
+            && mutedColor.r == other.mutedColor.r && mutedColor.g == other.mutedColor.g && mutedColor.b == other.mutedColor.b
+            && buttonTextColor.r == other.buttonTextColor.r && buttonTextColor.g == other.buttonTextColor.g && buttonTextColor.b == other.buttonTextColor.b
+            && selectedColor.r == other.selectedColor.r && selectedColor.g == other.selectedColor.g && selectedColor.b == other.selectedColor.b
+            && selectedTextColor.r == other.selectedTextColor.r && selectedTextColor.g == other.selectedTextColor.g && selectedTextColor.b == other.selectedTextColor.b
+            && accentColor.r == other.accentColor.r && accentColor.g == other.accentColor.g && accentColor.b == other.accentColor.b;
     }
 };
 
 struct GlobalCfg {
+    FeatureFlags features;
     std::string token;
     std::string chat;
     std::string deathMessage;
@@ -69,7 +80,7 @@ struct GlobalCfg {
     int completeDelayMs = 1200;
     int deathDelayMs = 0;
     int uploadTimeout = 45;
-    bool streakEnabled = true;
+    bool streakEnabled = false;
     int streakMin = 2;
     int streakMode = 2; // 0 Separate, 1 Replace, 2 Combine
     std::string streakSameMessage;
