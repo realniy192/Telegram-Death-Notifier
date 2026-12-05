@@ -62,3 +62,8 @@ build-*/
 # CLion
 .idea/
 /cmake-build-*/
+
+# Локальные резервные копии и отметки патчей
+/.tdn-backups/
+/.tdn-update-v2.json
+/.tdn-retry-hotfix-v1.json
