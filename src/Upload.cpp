@@ -55,13 +55,7 @@ std::string makeId() {
         std::chrono::system_clock::now().time_since_epoch().count(), ++sequence);
 }
 std::string botId(std::string token) {
-    token = std::string(utils::string::trim(token));
-    if (token.starts_with("bot")) token.erase(0, 3);
-    auto p = token.find(':');
-    if (p == std::string::npos) return "";
-    auto id = token.substr(0, p);
-    return !id.empty() && id.find_first_not_of("0123456789") == std::string::npos
-        ? id : "";
+    return tg::upload::retryPolicy::tokenBotId(std::move(token));
 }
 
 size_t queuedBytes() {
@@ -255,8 +249,9 @@ void pump() {
     }
     auto token = std::string(utils::string::trim(tg::botToken()));
     if (token.starts_with("bot")) token.erase(0, 3);
-    if (token.empty() || j->chat.empty() || j->botId.empty() || botId(token) != j->botId) {
-        fail(j, "Original bot/channel unavailable. Restore settings before retrying.");
+    auto binding = tg::upload::retryPolicy::inspect(j->chat, j->botId, token, j->stage);
+    if (binding.state != tg::upload::RetryState::Ready) {
+        fail(j, binding.message);
         geode::queueInMainThread([] { pump(); });
         return;
     }
@@ -483,23 +478,47 @@ std::vector<tg::upload::FailedPost> tg::upload::failedPosts() {
     }
     return out;
 }
-bool tg::upload::retryFailed(std::string const& id) {
-    if (!masterEnabled() || busyIds.contains(id)) return false;
+tg::upload::RetryPlan tg::upload::prepareRetry(std::string const& id) {
+    if (!masterEnabled()) return retryPolicy::error("Enable the mod and press Apply first.");
+    if (busyIds.contains(id)) return retryPolicy::error("This post is already queued or sending.");
     auto j = memoryFailures.contains(id) ? memoryFailures.at(id) : readJob(id);
-    if (!j) return false;
-    if (j->stage >= stages(*j).size()) {
-        notifyError("Already acknowledged. Delete the local copy; do not resend.");
-        return false;
+    if (!j) return retryPolicy::error("The saved record cannot be read. No post was deleted.");
+    if (j->stage >= stages(*j).size())
+        return retryPolicy::error("Telegram already acknowledged all stages. Do not resend this copy.");
+    if (jobs.size() >= kMaxJobs || queuedBytes() + (j->png ? j->png->size() : 0) > kMaxBytes)
+        return retryPolicy::error("Upload queue is full. Wait for pending posts, then retry.");
+    if (j->stage == 0 && j->hasPhoto && (!j->png || j->png->empty())) {
+        std::error_code ec;
+        auto size = std::filesystem::file_size(folder(id) / "shot.png", ec);
+        if (ec || size == 0)
+            return retryPolicy::error("The saved PNG is missing or inaccessible. The record was not deleted.");
     }
-    if (j->chat.empty() || j->botId.empty() || botId(tg::botToken()) != j->botId) {
-        notifyError("Restore the original bot and channel settings before retrying");
-        return false;
+    return retryPolicy::inspect(j->chat, j->botId, tg::botToken(), j->stage);
+}
+std::string tg::upload::retryFailed(std::string const& id, RetryPlan const& approved) {
+    // Recheck everything after the user confirms the dialog.
+    auto now = prepareRetry(id);
+    if (now.state == RetryState::Error) return now.message;
+    if (!retryPolicy::matchesConsent(approved, now))
+        return "Settings or saved post changed while the dialog was open. Press Send again to review.";
+    auto original = memoryFailures.contains(id) ? memoryFailures.at(id) : readJob(id);
+    if (!original) return "The saved record cannot be read. No post was deleted.";
+    auto j = std::make_shared<Job>(*original);
+    if (now.state == RetryState::ConfirmBot) {
+        // Explicitly approved bot only; never replace the original channel.
+        j->botId = now.currentBotId;
+        j->reason.clear();
+        if (!persist(*j))
+            return "Could not save the approved bot binding. Nothing was sent; check free disk space.";
     }
     j->manual = true;
     j->epoch = settingsEpoch();
     j->retries = 0;
+    j->reason.clear();
+    if (memoryFailures.contains(id)) memoryFailures[id] = j;
     enqueue(j);
-    return busyIds.contains(id);
+    if (busyIds.contains(id)) return {};
+    return j->reason.empty() ? "Queue did not accept this post. Press Refresh for its status." : j->reason;
 }
 bool tg::upload::deleteFailed(std::string const& id) {
     if (!validId(id) || busyIds.contains(id)) return false;

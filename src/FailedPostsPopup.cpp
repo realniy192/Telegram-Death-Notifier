@@ -124,21 +124,31 @@ public:
     void onSend(CCObject*) {
         if (m_posts.empty()) return;
         auto p = m_posts[m_index];
-        if (p.busy) return;
-        if (!tg::masterEnabled()) {
-            Notification::create("Enable the mod first", NotificationIcon::Info)->show();
+        auto plan = tg::upload::prepareRetry(p.id);
+        if (plan.state == tg::upload::RetryState::Error) {
+            FLAlertLayer::create("Cannot send saved post", plan.message.c_str(), "OK")->show();
             return;
         }
+        bool rebind = plan.state == tg::upload::RetryState::ConfirmBot;
+        // Numeric bot IDs are public identifiers. Secret tokens never enter this text.
+        auto question = fmt::format(
+            "{}\n\nSaved channel: {}\nSaved bot ID: {}\nCurrent bot ID: {}\n\n{}"
+            "\nOnly unconfirmed stages are retried. An earlier timeout may still have delivered the post.",
+            plan.message, plan.chat,
+            plan.savedBotId.empty() ? "missing" : plan.savedBotId,
+            plan.currentBotId,
+            rebind ? "Use the CURRENT bot to send this saved post to the SAME saved channel?"
+                   : "Send this post to the saved channel using the matching bot?");
         retain();
-        createQuickPopup("Send saved post?",
-            "Send to the ORIGINAL saved channel? A timed-out request may already exist there.",
-            "Cancel", "Send",
-            [this, id = p.id](FLAlertLayer*, bool yes) {
+        createQuickPopup(rebind ? "Use current bot?" : "Send saved post?",
+            question.c_str(), "Cancel", rebind ? "Use bot" : "Send",
+            [this, id = p.id, plan](FLAlertLayer*, bool yes) {
                 if (yes) {
-                    bool ok = tg::upload::retryFailed(id);
-                    Notification::create(
-                        ok ? "Post queued" : "Could not queue post; check bot and saved status",
-                        ok ? NotificationIcon::Info : NotificationIcon::Error)->show();
+                    auto error = tg::upload::retryFailed(id, plan);
+                    if (error.empty())
+                        Notification::create("Post queued (not yet delivered)", NotificationIcon::Info)->show();
+                    else
+                        FLAlertLayer::create("Cannot send saved post", error.c_str(), "OK")->show();
                 }
                 refreshLater();
                 release();

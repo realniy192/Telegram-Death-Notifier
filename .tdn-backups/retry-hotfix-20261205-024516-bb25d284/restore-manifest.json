@@ -1,0 +1,26 @@
+[
+  {
+    "file": "src/FailedPostsPopup.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/RetryPolicy.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/SettingsPopup.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Upload.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Upload.hpp",
+    "existed": true
+  },
+  {
+    "file": ".tdn-retry-hotfix-v1.json",
+    "existed": false
+  }
+]

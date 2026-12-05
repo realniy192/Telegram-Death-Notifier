@@ -1,5 +1,6 @@
 #pragma once
 #include "Screenshot.hpp"
+#include "RetryPolicy.hpp"
 #include <filesystem>
 #include <vector>
 
@@ -18,6 +19,9 @@ struct FailedPost {
     bool busy = false;
 };
 std::vector<FailedPost> failedPosts();
-bool retryFailed(std::string const& id);
+// Inspection never writes, sends or changes the recipient.
+RetryPlan prepareRetry(std::string const& id);
+// Empty string means accepted by the queue, not delivered by Telegram.
+std::string retryFailed(std::string const& id, RetryPlan const& approved);
 bool deleteFailed(std::string const& id);
 }

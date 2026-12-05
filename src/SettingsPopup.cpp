@@ -382,6 +382,10 @@ void SettingsPopup::onDailyReport(CCObject*) {
 }
 void SettingsPopup::onFailedPosts(CCObject*) {
     defocus();
+    if (dirty()) {
+        Notification::create("Press Apply before opening Failed posts", NotificationIcon::Info)->show();
+        return;
+    }
     tg::openFailedPosts();
 }
 void SettingsPopup::onApply(CCObject*) { apply(); }

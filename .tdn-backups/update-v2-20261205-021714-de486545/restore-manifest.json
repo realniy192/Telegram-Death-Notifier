@@ -1,0 +1,130 @@
+[
+  {
+    "file": "TDN-update-notes-ru.md",
+    "existed": false
+  },
+  {
+    "file": "mod.json",
+    "existed": true
+  },
+  {
+    "file": "src/Attempts.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/DailyPopup.cpp",
+    "existed": false
+  },
+  {
+    "file": "src/DailyPopup.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/FailedPostsPopup.cpp",
+    "existed": false
+  },
+  {
+    "file": "src/FailedPostsPopup.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/FeatureFlags.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/Journal.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/PopupKit.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/RatingPanel.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/RatingPanel.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/Screenshot.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Screenshot.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/Settings.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Settings.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/SettingsPages.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/SettingsPopup.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/SettingsPopupImpl.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/Stats.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Stats.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/StorageIO.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/Theme.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Theme.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/ThemeDrawing.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/Updater.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Upload.cpp",
+    "existed": true
+  },
+  {
+    "file": "src/Upload.hpp",
+    "existed": true
+  },
+  {
+    "file": "src/UploadPolicy.hpp",
+    "existed": false
+  },
+  {
+    "file": "src/main.cpp",
+    "existed": true
+  },
+  {
+    "file": "tests/tdn_update_regression.cpp",
+    "existed": false
+  },
+  {
+    "file": ".tdn-update-v2.json",
+    "existed": false
+  }
+]

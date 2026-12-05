@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "files": {
+    "src/FailedPostsPopup.cpp": "10fd27fee07098d14201acfe72840fede5e76724980836bdba01c16d72aba987",
+    "src/RetryPolicy.hpp": "30d6a37180025e1d8b3ea2c318464988acfa085bcd4faa4998bb4ca5ef0ed129",
+    "src/SettingsPopup.cpp": "14ec7466c19d60207850d166b3fb0793015ba23cf9cfccf7dd202a1fe1277fb4",
+    "src/Upload.cpp": "ad13f155a0205a3b22c54238dca6032dee18d602335a98a7e53c22e2afde130d",
+    "src/Upload.hpp": "56566cc677dacfa8c8eb386e638190fc2175a028b80b4b9a62549f3d12803f10"
+  }
+}
